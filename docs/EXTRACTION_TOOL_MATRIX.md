@@ -94,7 +94,9 @@ The `_b` slots carry no extents. This is a virtual A/B device whose inactive
 slot is empty in this firmware image.
 
 Status: VERIFIED from the captured `lpdump` output. The values have not been
-re-derived from `super.img` itself, because `lpdump` is not installed.
+re-derived from `super.img` itself, because the stock image is Android sparse
+and `lpdump` requires a raw image. `lpdump` is now available; re-deriving the
+values is part of the extraction step.
 
 ## 3. Tool Requirement Matrix
 
@@ -108,14 +110,14 @@ re-derived from `super.img` itself, because `lpdump` is not installed.
 | Repack boot image | `boot.img` | `mkbootimg` (vendored) | **PASS** | packaged binary unusable |
 | Decompress ramdisk | `boot.img` | `gzip`, `lz4`, `xz` | **PASS** | `python3` `zlib`/`lzma` |
 | Extract ramdisk archive | `boot.img` | `cpio` | **PASS** | none needed |
-| Read LP metadata | `super.img` | `lpdump` | BLOCKED | captured `lpdump_super.txt` |
-| Extract logical partitions | raw super | `lpunpack` | BLOCKED | none |
+| Read LP metadata | raw super | `lpdump` (built) | **PASS** | captured `lpdump_super.txt` |
+| Extract logical partitions | raw super | `lpunpack` (built) | **PASS** | none |
 | Inspect ext4 | `system`, `vendor`, `product` | `debugfs`, `dumpe2fs` | **PASS** | none needed |
 | Verify ext4 | any ext4 image | `e2fsck` | **PASS** | none needed |
 | Inspect EROFS | any EROFS image | `dump.erofs`, `fsck.erofs` | **PASS** | none needed |
 | Build EROFS image | resource image, if EROFS | `mkfs.erofs` | **PASS** | none needed |
 | Decompile a DTB | `dtbo.img` | `dtc` | **PASS** | none needed |
-| Parse DTBO table | `dtbo.img` | `mkdtimg` | BLOCKED | `python3` table parse |
+| Parse DTBO table | `dtbo.img` | `mkdtboimg.py` (vendored) | **PASS** | `python3` table parse |
 | Verify AVB metadata | `vbmeta*.img` | `avbtool` (vendored) | **PASS** | none needed |
 | Extract zip payload | any archive | `unzip` | **PASS** | `python3` `zipfile` |
 | Extract 7z payload | any archive | `7z` | **PASS** | none needed |
@@ -134,8 +136,8 @@ Sparse conversion is unblocked:
 ```text
 super.img (sparse)
   -> simg2img          PASS  -> raw super can be produced
-  -> lpdump            BLOCKED -> metadata must come from the captured dump
-  -> lpunpack          BLOCKED -> cannot extract product_a, system_a, ...
+  -> lpdump            PASS  -> metadata read from the raw image
+  -> lpunpack          PASS  -> product_a, system_a, ... extractable
   -> e2fsck/debugfs    PASS  -> ready once a raw partition exists
 ```
 
@@ -148,7 +150,7 @@ boot.img (header v2)
   -> mkbootimg         PASS  -> repack works with the vendored AOSP tool
 ```
 
-Status: BLOCKED at `lpunpack` only.
+Status: no tool gap remains. Extraction is gated by approval, not tooling.
 
 ## 5. Known Tool Defect
 
@@ -214,18 +216,18 @@ memory-buffering implementation would fail.
 
 ## 8. Remaining Tool Gaps
 
-| Priority | Tool | Source | Blocker for |
-|---|---|---|---|
-| 1 | `lpunpack` | AOSP `system/extras/partition_tools` | logical partition extraction |
-| 2 | `lpdump` | AOSP `system/extras/partition_tools` | reading metadata from the image |
-| 3 | `mkdtimg` | AOSP `system/libufdt/utils` | DTBO creation |
+None. The three former gaps are resolved:
 
-Items 1-3 need a C/C++ toolchain (Group C, not installed).
+| Tool | How it is provided |
+|---|---|
+| `lpunpack` | built by `scripts/build-aosp-lp-tools.sh` |
+| `lpdump` | built by `scripts/build-aosp-lp-tools.sh` |
+| `mkdtimg` | `tools/aosp/libufdt/mkdtboimg.py` (pure Python) |
 
 `mkbootimg`, `unpack_bootimg`, `repack_bootimg`, and `avbtool` were vendored
-under Group B at `tools/aosp/` and are no longer gaps.
+under Group B at `tools/aosp/`.
 
-Status: three gaps remain, all requiring Group C.
+Status: no remaining tool gap for Stage 02.
 
 ## 9. Explicitly Excluded
 
@@ -252,11 +254,12 @@ Boot image repack       READY (vendored AOSP mkbootimg, verified round trip)
 Device-tree tools       READY (dtc, fdtget)
 EROFS tools             READY (mkfs, dump, fsck)
 GPT and ELF tools       READY (fdisk, parted, readelf, objdump)
-Dynamic partitions      BLOCKED (no lpdump, lpunpack)
+Dynamic partitions      READY (lpdump, lpunpack, synthetic round trip)
 AVB tools               READY (vendored avbtool 1.2.0, reads stock vbmeta)
-DTBO creation           BLOCKED (no mkdtimg)
+DTBO creation           READY (vendored mkdtboimg.py)
 Disk capacity           READY (69.56 GiB free, ~28 GiB worst case)
 Memory                  CONDITIONAL (1.36 GiB available, streaming required)
 ```
 
-No firmware image was unpacked and no tool was installed outside Group A.
+No firmware image was unpacked. Groups A-C are recorded in
+`docs/TOOLCHAIN_STATUS.md`.
