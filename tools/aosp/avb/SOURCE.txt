@@ -1,0 +1,18 @@
+Component: AOSP avbtool
+Upstream: https://android.googlesource.com/platform/external/avb
+Tag: android-12.1.0_r27
+Commit: 5ace2cf8e07d0807f6e92f649b400f1bd473e1ed
+License: Apache-2.0 (see LICENSE)
+Retrieved: 2026-11-26
+Method: gitiles ?format=TEXT, base64-decoded, no local modification
+
+Files:
+  198789  a9ec360fc5395db9b72d36c03af59ff984f4eefcc349dc32a556de7f8ed892ab  avbtool.py
+    3306  7b64210dc457e50fdcdf49c44d3efa19d78d6f49aa141862592ac31b700c19d2  LICENSE
+
+Verify:
+  sha256sum -c <(awk 'NF==3 && $1 ~ /^[0-9]+$/ {print $2"  "$3}' SOURCE.txt)
+
+Notes:
+  Reported version is avbtool 1.2.0, which matches the release string
+  embedded in the stock X663 vbmeta images.
