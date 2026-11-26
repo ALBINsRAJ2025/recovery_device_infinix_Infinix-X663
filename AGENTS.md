@@ -30,6 +30,7 @@ These instructions apply to the entire repository. OpenCode remains the primary 
 - Use only configurations supported by X663 evidence.
 - Never copy board flags, addresses, partition paths, properties, or hardware values from another device without compatibility verification.
 - Never invent properties, kernel command-line arguments, block-device paths, partition sizes, or hardware capabilities.
+- No speculative flags or fabricated hardware values.
 - Every configuration value must have a documented source or a stated reason.
 
 ## TWRP 12.1 Compatibility
