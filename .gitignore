@@ -9,6 +9,11 @@
 /work/
 /out/
 
+# Firmware extraction work area: only the inventory record is tracked.
+/firmware_extracted/*
+!/firmware_extracted/00_inventory/
+!/firmware_extracted/00_inventory/**
+
 # Python bytecode caches.
 __pycache__/
 *.pyc
