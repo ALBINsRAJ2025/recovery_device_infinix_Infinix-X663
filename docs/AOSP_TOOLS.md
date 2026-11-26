@@ -154,7 +154,7 @@ Descriptors:
 | Chain Partition | `vbmeta_vendor` | rollback index location 4, key `9577bc6c...` |
 | Chain Partition | `boot` | rollback index location 3, key `9d808b09...` |
 | Hash | `dtbo` | image size 49,472 bytes, sha256 digest |
-| Hashtree | `system` | image size 2,064,056,320 bytes, dm-verity v1 |
+| Hashtree | `system_ext` | image size 2,064,056,320 bytes, dm-verity v1 |
 
 ### 3.2 `vbmeta_system.img`
 
