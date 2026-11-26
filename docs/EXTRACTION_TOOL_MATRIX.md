@@ -105,7 +105,7 @@ re-derived from `super.img` itself, because `lpdump` is not installed.
 | Raw to sparse | generated images | `img2simg` | **PASS** | `python3` encoder |
 | Read boot header v2 | `boot.img` | `unpack_bootimg` | **PASS** | header parse in `python3` |
 | Extract kernel and ramdisk | `boot.img` | `unpack_bootimg` | **PASS** | none needed |
-| Repack boot image | `boot.img` | `mkbootimg` | **FAIL** | none — see section 5 |
+| Repack boot image | `boot.img` | `mkbootimg` (vendored) | **PASS** | packaged binary unusable |
 | Decompress ramdisk | `boot.img` | `gzip`, `lz4`, `xz` | **PASS** | `python3` `zlib`/`lzma` |
 | Extract ramdisk archive | `boot.img` | `cpio` | **PASS** | none needed |
 | Read LP metadata | `super.img` | `lpdump` | BLOCKED | captured `lpdump_super.txt` |
@@ -116,7 +116,7 @@ re-derived from `super.img` itself, because `lpdump` is not installed.
 | Build EROFS image | resource image, if EROFS | `mkfs.erofs` | **PASS** | none needed |
 | Decompile a DTB | `dtbo.img` | `dtc` | **PASS** | none needed |
 | Parse DTBO table | `dtbo.img` | `mkdtimg` | BLOCKED | `python3` table parse |
-| Verify AVB metadata | `vbmeta*.img` | `avbtool` | BLOCKED | `python3` `avbtool.py` |
+| Verify AVB metadata | `vbmeta*.img` | `avbtool` (vendored) | **PASS** | none needed |
 | Extract zip payload | any archive | `unzip` | **PASS** | `python3` `zipfile` |
 | Extract 7z payload | any archive | `7z` | **PASS** | none needed |
 | LZ4 compression | ramdisk, images | `lz4` | **PASS** | none needed |
@@ -145,10 +145,10 @@ Boot analysis is half unblocked:
 boot.img (header v2)
   -> unpack_bootimg    PASS  -> header, kernel, ramdisk, dtb readable
   -> cpio / gzip / lz4 PASS  -> ramdisk can be listed and extracted
-  -> mkbootimg         FAIL  -> cannot repack (packaging defect)
+  -> mkbootimg         PASS  -> repack works with the vendored AOSP tool
 ```
 
-Status: BLOCKED at `lpunpack` and `mkbootimg`.
+Status: BLOCKED at `lpunpack` only.
 
 ## 5. Known Tool Defect
 
@@ -162,8 +162,10 @@ The Ubuntu package installs only `/usr/bin/mkbootimg` and
 `/usr/bin/unpack_bootimg`; the AOSP `gki` module imported at line 31 is
 missing. Full analysis is in `docs/TOOLCHAIN_STATUS.md` section 4.1.
 
-Consequence for this matrix: the repack row is FAIL, not PASS, and no repack
-test may be claimed until the dependency is resolved.
+Resolution: the packaged binary is abandoned. A pinned AOSP toolchain is
+vendored at `tools/aosp/mkbootimg/` (android-12.1.0_r27, commit `b7c1a63d`)
+and repacks a header v2 image with identical header fields and byte-identical
+components. See `docs/AOSP_TOOLS.md`.
 
 ## 6. Storage Budget for `super.img` Extraction
 
@@ -215,16 +217,15 @@ memory-buffering implementation would fail.
 | Priority | Tool | Source | Blocker for |
 |---|---|---|---|
 | 1 | `lpunpack` | AOSP `system/extras/partition_tools` | logical partition extraction |
-| 2 | `mkbootimg` | AOSP `system/tools/mkbootimg` (complete tree) | boot image repack |
-| 3 | `lpdump` | AOSP `system/extras/partition_tools` | reading metadata from the image |
-| 4 | `avbtool` | AOSP `external/avb/avbtool.py` | AVB verification |
-| 5 | `mkdtimg` | AOSP `system/libufdt/utils` | DTBO creation |
+| 2 | `lpdump` | AOSP `system/extras/partition_tools` | reading metadata from the image |
+| 3 | `mkdtimg` | AOSP `system/libufdt/utils` | DTBO creation |
 
-Items 1, 3, and 5 need a C/C++ toolchain (Group C, not installed).
-Items 2 and 4 are Python and can be vendored as project-local tools
-(Group B, not installed).
+Items 1-3 need a C/C++ toolchain (Group C, not installed).
 
-Status: proposed, not installed. Approval is required.
+`mkbootimg`, `unpack_bootimg`, `repack_bootimg`, and `avbtool` were vendored
+under Group B at `tools/aosp/` and are no longer gaps.
+
+Status: three gaps remain, all requiring Group C.
 
 ## 9. Explicitly Excluded
 
@@ -247,12 +248,12 @@ Compression             READY (gzip, xz, lz4, zstd)
 Archive handling        READY (tar, cpio, 7z, unzip)
 Sparse conversion       READY (simg2img, verified round trip)
 Boot image unpack       READY (header v2, verified on a synthetic image)
-Boot image repack       FAIL  (mkbootimg packaging defect)
+Boot image repack       READY (vendored AOSP mkbootimg, verified round trip)
 Device-tree tools       READY (dtc, fdtget)
 EROFS tools             READY (mkfs, dump, fsck)
 GPT and ELF tools       READY (fdisk, parted, readelf, objdump)
 Dynamic partitions      BLOCKED (no lpdump, lpunpack)
-AVB tools               BLOCKED (no avbtool)
+AVB tools               READY (vendored avbtool 1.2.0, reads stock vbmeta)
 DTBO creation           BLOCKED (no mkdtimg)
 Disk capacity           READY (69.56 GiB free, ~28 GiB worst case)
 Memory                  CONDITIONAL (1.36 GiB available, streaming required)
