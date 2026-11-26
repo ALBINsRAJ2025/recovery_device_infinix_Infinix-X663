@@ -8,3 +8,7 @@
 # Generated extraction and build work areas.
 /work/
 /out/
+
+# Python bytecode caches.
+__pycache__/
+*.pyc
