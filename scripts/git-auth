@@ -6,6 +6,7 @@
 # It is never written, echoed, traced, or placed on a command line.
 
 set -euo pipefail
+set +x
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repo_root=$(CDPATH= cd -- "$script_dir/.." && pwd)
@@ -31,6 +32,7 @@ credential_helper='!f() {
     [ -r "${X663_GIT_TOKEN_FILE:-}" ] || exit 1
     GH_TOKEN=$(tr -d "\r\n" < "$X663_GIT_TOKEN_FILE") || exit 1
     [ -n "$GH_TOKEN" ] || exit 1
+    export GH_TOKEN
     printf "%s\n" "username=x-access-token"
     printf "%s\n" "password=$GH_TOKEN"
 }; f'
