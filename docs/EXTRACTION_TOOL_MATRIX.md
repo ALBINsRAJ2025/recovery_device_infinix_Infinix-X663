@@ -1,8 +1,9 @@
 # X663 Extraction Tool Matrix
 
 Audit date: 2026-11-26
-Revision: 2 — after approved Group A installation
-Companion document: `docs/TOOLCHAIN_STATUS.md`
+Revision: 3 — inventory cross-checked against `firmware_extracted/00_inventory/`
+Companion documents: `docs/TOOLCHAIN_STATUS.md`,
+`firmware_extracted/00_inventory/image_classification.md`
 
 This matrix maps each X663 artifact to the operation required, the tool that
 performs it, the current availability, and the fallback. No artifact was
@@ -26,21 +27,27 @@ direct magic reads, not from filenames.
 | `vbmeta_vendor.img` | 4,096 | `AVB0` magic, version 1.0 | VERIFIED |
 | `tranfs.img` | 61,588 | Android sparse 1.0, 78,822 x 4096 blocks | VERIFIED |
 | `userdata.img` | 114,889,088 | Android sparse 1.0, 786,432 x 4096 blocks | VERIFIED |
-| `lk.img` | 1,169,168 | unrecognized by `file` | UNKNOWN |
-| `md1img.img` | 51,047,392 | unrecognized by `file` | UNKNOWN |
-| `tee.img` | 900,960 | unrecognized by `file` | UNKNOWN |
-| `scp.img` | 664,080 | unrecognized by `file` | UNKNOWN |
-| `sspm.img` | 505,200 | unrecognized by `file` | UNKNOWN |
-| `spmfw.img` | 49,360 | unrecognized by `file` | UNKNOWN |
-| `gz.img` | 2,823,728 | unrecognized by `file` | UNKNOWN |
-| `logo.bin` | 1,340,576 | magic `88 16 88 58`, unrecognized | UNKNOWN |
-| `preloader.img` | 331,200 | unrecognized by `file` | UNKNOWN |
+| `lk.img` | 1,169,168 | MTK container `0x58881688`, section `lk` | VERIFIED (header) |
+| `md1img.img` | 51,047,392 | MTK container `0x58881688`, section `md1rom` | VERIFIED (header) |
+| `tee.img` | 900,960 | MTK container `0x58881688`, section `atf` | VERIFIED (header) |
+| `scp.img` | 664,080 | MTK container `0x58881688`, section `tinysys-load` | VERIFIED (header) |
+| `sspm.img` | 505,200 | MTK container `0x58881688`, section `tinysys-sspm` | VERIFIED (header) |
+| `spmfw.img` | 49,360 | MTK container `0x58881688`, section `spmfw` | VERIFIED (header) |
+| `gz.img` | 2,823,728 | MTK container `0x58881688`, section `gz` | VERIFIED (header) |
+| `logo.bin` | 1,340,576 | MTK container `0x58881688`, section `logo` | VERIFIED (header) |
+| `preloader.img` | 331,200 | `EMMC_BOOT` wrapper, 0x800-byte header | VERIFIED (header) |
+
+`APDB_MT6768_S01__W2217` (216,413 B) and `MDDB_...EDB` (14,857,247 B) carry
+the `CATD` magic and are calibration databases, not partition images.
 
 Three artifacts are sparse images, not raw images: `super.img`, `tranfs.img`,
 and `userdata.img`. Each must pass through `simg2img` before any filesystem
-tool can read it.
+tool can read it. The payload of `tranfs.img` is ext4; the payload of
+`userdata.img` is F2FS, despite the scatter `type` field saying `EXT4_IMG`.
 
-Status: VERIFIED for the listed magic bytes and sizes.
+Status: VERIFIED for the listed magic bytes and sizes. The complete 36-file
+record, with SHA-256 and per-file evidence, is
+`firmware_extracted/00_inventory/`.
 
 ### `boot.img` Header, Read Only
 
@@ -93,10 +100,10 @@ From `x663_stock_dump/lpdump_super.txt`, metadata version 10.2, flags
 The `_b` slots carry no extents. This is a virtual A/B device whose inactive
 slot is empty in this firmware image.
 
-Status: VERIFIED from the captured `lpdump` output. The values have not been
-re-derived from `super.img` itself, because the stock image is Android sparse
-and `lpdump` requires a raw image. `lpdump` is now available; re-deriving the
-values is part of the extraction step.
+Status: VERIFIED twice. The values were first read from the captured device
+dump, then re-derived from the metadata inside `super.img` itself by
+reconstructing its first 1 MiB and running `lpdump` on that probe. Both sources
+agree exactly.
 
 ## 3. Tool Requirement Matrix
 
@@ -183,6 +190,11 @@ Measured free space after installation: 74,689,306,624 bytes (69.56 GiB).
 
 Verdict: storage is sufficient. The worst case leaves roughly 41.4 GiB free,
 and each stage can be deleted after the next is validated.
+
+A later re-measurement during the inventory task recorded 72,426,766,336 bytes
+(67.45 GiB) free, still well above the 14.21 GiB needed for the raw super plus
+the four logical partitions. The figure moves with phone usage, so it is
+re-measured before every extraction stage.
 
 Constraints to respect:
 
