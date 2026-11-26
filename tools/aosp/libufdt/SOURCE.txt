@@ -1,0 +1,20 @@
+Component: AOSP libufdt DTBO image tool
+Upstream: https://android.googlesource.com/platform/system/libufdt
+Tag: android-12.1.0_r27
+Commit: 7a4087ae1bae3baab4031fcf6a40593fdf0fa463
+License: Apache-2.0 (see upstream NOTICE)
+Retrieved: 2026-11-26
+Method: shallow git clone of the pinned tag, file copied unmodified
+
+Files:
+  46392  ee2e874aab19a55b6b7eba1824aa232a0084ece2438c6646818be44e5b0541e0  mkdtboimg.py
+
+Verify:
+  sha256sum -c <(awk 'NF==3 && $1 ~ /^[0-9]+$/ {print $2"  "$3}' SOURCE.txt)
+
+Notes:
+  Pure Python 3, standard library only. Subcommands: create, dump,
+  cfg_create. It replaces the C mkdtimg utility, so no compilation is
+  required.
+  A bare invocation without a subcommand raises AttributeError in this
+  upstream version; that behaviour is upstream, not a local change.
