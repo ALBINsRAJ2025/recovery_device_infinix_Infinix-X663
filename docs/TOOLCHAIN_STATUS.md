@@ -1,277 +1,313 @@
 # X663 Toolchain Status
 
 Audit date: 2026-11-26
-Scope: OpenCode Mobile execution environment on the X663 host phone.
+Revision: 2 — after approved Group A installation
+Companion document: `docs/EXTRACTION_TOOL_MATRIX.md`
+
 Status vocabulary: PASS, FAIL, BLOCKED, UNVERIFIED.
 
-No firmware image was unpacked, no system package was installed, and no Android
-configuration was modified during this audit.
+No firmware image was unpacked. No Android configuration was modified. Group A
+packages were installed only after explicit user approval.
 
 ## 1. Execution Environment
 
-All values below were read directly from the running environment.
+Values read directly from the running environment.
 
 ```text
 Kernel:        Linux 4.19.191-gcc12432b279b #1 SMP PREEMPT aarch64
 Distribution:  Ubuntu 24.04.5 LTS (Noble Numbat)
-Architecture:  aarch64 (arm64)
-dpkg arch:     arm64
+Architecture:  aarch64 / dpkg arm64
 CPU threads:   8 (nproc)
 Memory total:  7,732,700 kB  (7.37 GiB)
-MemAvailable:  1,423,592 kB  (1.36 GiB at audit time)
+MemAvailable:  1.36 GiB at audit time
 Swap total:    6,291,452 kB  (6.00 GiB)
+Disk free:     74,689,306,624 bytes (69.56 GiB) after installation
 ```
 
 Status: VERIFIED.
 
-Consequence: this is an ARM64 phone-hosted container, not an x86_64 desktop
-build host. Any tool obtained for firmware work must be available for `arm64`
-or must be a script interpreted by the installed `python3`.
+This is an ARM64 phone-hosted container under memory pressure, not an x86_64
+build host. Tools must be arm64-native or pure Python.
 
 ### Memory Limitation
 
-`MemAvailable` was 1.36 GiB with 2.74 GiB of swap already in use. The system is
-under memory pressure before any extraction begins.
+`MemAvailable` was 1.36 GiB before installation with 2.74 GiB of swap already
+in use.
 
-Consequence: extraction must stream. Loading a 7.2 GiB raw `super` image, a
-multi-gigabyte logical partition, or a full directory tree into RAM is not
-viable. Tools that buffer whole images in memory are unsuitable on this host.
+Consequence: extraction must stream. Loading a 7.2 GiB raw `super` image or a
+multi-gigabyte logical partition into RAM is not viable.
 
-Status: VERIFIED for the measured values; the runtime risk is INFERRED from
-those values.
-
-### Storage
-
-```text
-Filesystem:  /dev/block/dm-47
-Size:        226 G
-Used:        156 G
-Available:   74,750,357,504 bytes (69.62 GiB)
-Use:         70%
-Workspace:   /storage/emulated/0/twrp_x663 (same filesystem)
-```
-
-Status: VERIFIED.
+Status: VERIFIED for measured values; runtime risk INFERRED.
 
 ### Filesystem Limitations
 
 The workspace is on Android shared storage exposed through FUSE.
 
-Observed limitations, carried forward from earlier project work:
+- `chmod` is accepted but the mode is not applied.
+- The executable bit is not honored; scripts must be run through an interpreter.
+- Git records the executable bit in the index regardless.
 
-- `chmod` is accepted but the mode is not applied; the token file remained
-  mode `660` after a `chmod 600` attempt.
-- The executable bit is not honored for files on this mount; scripts must be
-  invoked through an interpreter, for example `bash scripts/git-auth`.
-- Git records the executable bit in the index even though the mount does not
-  apply it.
-
-Consequence: installed binaries must live outside the workspace, for example
-under `/usr/local/bin` or `/tmp/opencode`, and project scripts must be run
-through an interpreter.
+Consequence: installed binaries live outside the workspace under `/usr/bin`
+and `/usr/sbin`; project scripts must be invoked through an interpreter.
 
 Status: VERIFIED.
 
-## 2. Present Tools
+## 2. Tools Installed Under Group A
 
-Every tool below was executed with a safe, non-destructive command.
+Installed with `apt-get -y --no-install-recommends` from the configured Ubuntu
+`noble` arm64 repositories. Every tool was executed with a safe,
+non-destructive test.
 
-| Tool | Version | Tested operation | Result |
+| Tool | Version | Test performed | Result |
 |---|---|---|---|
-| `git` | 2.43.0 | `git --version` | PASS |
-| `python3` | 3.12.3 | stdlib import of `zlib`, `lzma`, `bz2`, `struct`, `hashlib`, `binascii`, `ctypes`, `json`, `argparse` | PASS (all present) |
-| `pip3` | 24.0 | `pip3 --version` | PASS (not used to install) |
-| `debugfs` | 1.47.0 | created 8 MiB ext4 image, wrote `/probe.txt`, dumped it back | PASS (byte-identical) |
-| `e2fsck` | 1.47.0 | `e2fsck -fn` on the test image | PASS (clean) |
-| `dumpe2fs` | 1.47.0 | `dumpe2fs -h` read block count, block size, features | PASS |
-| `resize2fs` | 1.47.0 | grew 8 MiB to 16 MiB, re-checked with `e2fsck -fn` | PASS |
-| `mke2fs` | 1.47.0 | created the ext4 test image | PASS |
-| `blkid` | util-linux 2.39.3 | `blkid -p` identified the image as ext4 | PASS |
-| `gzip` | 1.12 | compress and decompress a payload | PASS (byte-identical) |
-| `tar` | GNU tar 1.35 | create and extract a `.tar.gz` tree | PASS (byte-identical) |
-| `sha256sum` | coreutils | empty-input vector `e3b0c44298fc1c14` | PASS (correct) |
-| `openssl` | 3.0.13 | `openssl version` | PASS |
-| `curl` | present | HTTPS reachability to `github.com` returned HTTP 200 | PASS |
-| `apt`, `apt-get`, `dpkg` | present | `apt-cache policy` queries | PASS (queries only) |
+| `simg2img` | android 1:34.0.4 | sparse to raw on a 4 MiB fixture | PASS |
+| `img2simg` | android 1:34.0.4 | raw to sparse, then `simg2img` back | PASS (byte-identical) |
+| `unpack_bootimg` | android 1:34.0.4 | parsed a synthetic header v2 image, extracted kernel, ramdisk, second, dtb | PASS (all byte-identical) |
+| `mkbootimg` | android 1:34.0.4 | any invocation | **FAIL** — see section 4 |
+| `dtc` | 1.7.0 | compiled a DTS to DTB and decompiled it back | PASS |
+| `fdtget` | 1.7.0 | read `compatible` from the generated DTB | PASS |
+| `fdtdump` | 1.7.0 | present | UNVERIFIED (not exercised) |
+| `mkfs.erofs` | 1.7.1 | built an EROFS image from a directory | PASS |
+| `dump.erofs` | 1.7.1 | read superblock fields | PASS |
+| `fsck.erofs` | 1.7.1 | `--extract` round trip | PASS (byte-identical) |
+| `lz4` | 1.9.4 | compress and decompress a payload | PASS (byte-identical) |
+| `zstd` | 1.5.5 | compress and decompress a payload | PASS (byte-identical) |
+| `xz` | 5.4.5 | compress and decompress a payload | PASS (byte-identical) |
+| `cpio` | 2.15 | `newc` archive create and extract | PASS (byte-identical) |
+| `7z` | 23.01 | create and extract a `.7z` archive | PASS (byte-identical) |
+| `unzip` | 6.00 | `unzip -t` on a generated zip | PASS |
+| `file` | 5.45 | identified sparse, ext4, EROFS, and boot images | PASS |
+| `fdisk` | 2.39.3 | `-l` on a generated GPT image | PASS |
+| `parted` | 3.6 | `-s print` on a generated GPT image | PASS |
+| `sgdisk` | 1.0.10 | created a partition, re-read it | PASS with display defect, see section 4 |
+| `readelf` | 2.42 | header read on an AArch64 binary | PASS |
+| `objdump` | 2.42 | file format read on an AArch64 binary | PASS |
 
-`e2fsprogs` package version: `1.47.0-2.4~exp1ubuntu4.1` (arm64).
+Status: PASS for every tool except `mkbootimg`.
 
-Status: PASS for every listed tool.
+### `simg2img` Round Trip
 
-### Relevant `python3` Capability
+```text
+raw fixture      4,194,304 bytes
+sparse output    1,048,632 bytes
+simg2img result  byte-identical to the original raw fixture
+```
 
-- `zlib`, `lzma`, and `bz2` are available, so gzip, xz/lzma, and bzip2
-  compressed payloads can be decoded without external binaries.
-- `struct` allows binary header parsing for boot, sparse, and LP metadata.
-- `hashlib` allows SHA-256 verification without external tools.
-- Third-party modules `lz4`, `zstandard`, `yaml`, and `cryptography` are
-  absent.
+This is the operation that unblocks `super.img`.
+
+### `unpack_bootimg` Header v2 Test
+
+A synthetic header v2 image was built in a scratch directory from the
+documented AOSP layout, then parsed.
+
+```text
+boot magic:                 ANDROID!
+boot image header version:  2
+page size:                  2048
+kernel size:                65,536      extracted byte-identical
+ramdisk size:               4,096       extracted byte-identical
+second size:                1,024
+dtb size:                   2,048       extracted byte-identical
+os version:                 12.0.0
+os patch level:             2023-09
+```
+
+The `--format mkbootimg` output was also produced:
+
+```text
+--header_version 2 --os_version 12.0.0 --os_patch_level 2023-09
+--kernel ... --ramdisk ... --second ... --dtb ...
+--pagesize 0x00000800 --base 0x00000000 ...
+```
+
+This is the intended unpack/repack path: `unpack_bootimg --format mkbootimg`
+emits the arguments, and a working `mkbootimg` consumes them.
+
+Status: PASS for `unpack_bootimg` on header v2, verified on a synthetic image.
+The stock image has not been unpacked.
+
+### Header Encoding Note
+
+Modern `unpack_bootimg` reads a single `os_version_patch_level` word:
+
+```text
+os_version  = word >> 11, decoded as (major << 14) | (minor << 7) | patch
+patch_level = word & 0x7ff, decoded as (year - 2000) << 4 | month
+```
+
+A fixture encoded with the older two-field layout decoded as `0.0.96`; the
+correct encoding decoded as `12.0.0` / `2023-09`. Any hand-built header must
+use the combined word.
+
+Status: VERIFIED by two controlled fixtures.
+
+## 3. Pre-Existing Tools
+
+Retained from the first audit; all previously tested.
+
+| Tool | Version | Result |
+|---|---|---|
+| `git` | 2.43.0 | PASS |
+| `python3` | 3.12.3 | PASS (`zlib`, `lzma`, `bz2`, `struct`, `hashlib`) |
+| `pip3` | 24.0 | PASS (not used) |
+| `debugfs` | 1.47.0 | PASS (ext4 write and dump round trip) |
+| `e2fsck` | 1.47.0 | PASS |
+| `dumpe2fs` | 1.47.0 | PASS |
+| `resize2fs` | 1.47.0 | PASS |
+| `mke2fs` | 1.47.0 | PASS |
+| `blkid` | 2.39.3 | PASS |
+| `gzip` | 1.12 | PASS |
+| `tar` | 1.35 | PASS |
+| `sha256sum` | coreutils | PASS |
+| `openssl` | 3.0.13 | PASS |
+| `curl` | present | PASS |
+
+## 4. Defects and Limitations
+
+### 4.1 `mkbootimg` is unusable — BLOCKER
+
+Original error:
+
+```text
+$ mkbootimg --help
+Traceback (most recent call last):
+  File "/usr/bin/mkbootimg", line 31, in <module>
+    from gki.generate_gki_certificate import generate_gki_certificate
+ModuleNotFoundError: No module named 'gki'
+```
+
+Root cause: the Ubuntu package `mkbootimg 1:34.0.4-1build3` ships only two
+files, `/usr/bin/mkbootimg` and `/usr/bin/unpack_bootimg`. The AOSP script
+imports `gki.generate_gki_certificate` at module scope, but the package does
+not install the `gki` package directory. The import therefore fails before
+argument parsing, so every invocation fails, including `--help`.
+
+Evidence:
+
+```text
+$ dpkg -L mkbootimg
+/usr/bin/mkbootimg
+/usr/bin/unpack_bootimg
+/usr/share/doc/mkbootimg/changelog.Debian.gz
+/usr/share/doc/mkbootimg/copyright
+
+$ find / -xdev -type d -name gki        -> no results
+$ python3 -c "import gki"               -> ModuleNotFoundError
+```
+
+Impact: the boot image cannot be repacked with this package. Unpacking works
+because `unpack_bootimg` imports only the standard library.
+
+Status: FAIL. Repack is BLOCKED.
+
+Options, none applied without approval:
+
+1. Vendor the complete AOSP `system/tools/mkbootimg` tree (`mkbootimg.py`,
+   `bootimg_utils.py`, `gki/`) into a project-local tools directory, pinned to
+   a recorded commit, and run it with the existing `python3`. The `gki` module
+   may itself need `avbtool`; that dependency is untested here.
+2. Use `unpack_bootimg --format mkbootimg` for the arguments and repack with a
+   verified `mkbootimg` obtained by option 1.
+3. Report the packaging defect upstream to Ubuntu.
+
+Do not create a stub `gki` module. A stub would hide the missing dependency
+and change behaviour only when GKI signing options are used.
+
+### 4.2 `sload` is not shipped
+
+`android-sdk-libsparse-utils` installed `simg2img` and `img2simg` but not
+`sload`. `sload` writes a sparse image to a block device, which this project
+does not do. Not required.
+
+Status: VERIFIED absent, no impact.
+
+### 4.3 `sgdisk` output is degraded
+
+`sgdisk` exits 0 and creates partitions correctly, but prints
+`Error 13 when determining sector size! Setting sector size to 512` and
+repeats `Disk device is <path>` instead of a table. The same image is read
+correctly by `fdisk -l` and `parted -s print`.
+
+Cause: `sgdisk` probes sector size with ioctls that are unavailable for a
+regular file in this container. It falls back to 512 bytes and the
+human-readable table is not produced.
+
+Consequence: use `fdisk` or `parted` for GPT inspection. `sgdisk` remains
+usable for scripted partition edits, verified by the partition it created and
+`parted` subsequently reading it.
 
 Status: VERIFIED.
 
-## 3. Missing Tools
+### 4.4 Memory and FUSE constraints
 
-None of the following were found on `PATH`.
+Unchanged from section 1. Streaming is mandatory; scripts must be run through
+an interpreter.
 
-| Tool | Purpose | Official source | arm64 availability |
+## 5. Still Missing
+
+| Tool | Purpose | Official source | Status |
 |---|---|---|---|
-| `unpackbootimg` | unpack legacy boot image | AOSP `system/tools/mkbootimg` (`unpack_bootimg.py`) | script; needs `python3` only |
-| `mkbootimg` | pack boot image | AOSP `system/tools/mkbootimg`; Ubuntu `mkbootimg` 1:34.0.4 | packaged for arm64 |
-| `magiskboot` | universal boot unpack/repack | Magisk releases (topjohnwu/Magisk) | prebuilt arm64 binary |
-| `avbtool` | AVB metadata and vbmeta | AOSP `external/avb/avbtool.py` | script; needs `python3` only |
-| `lpdump` | read dynamic partition metadata | AOSP `system/extras/partition_tools` | build from source, arm64 |
-| `lpunpack` | extract logical partitions | AOSP `system/extras/partition_tools` | build from source, arm64 |
-| `simg2img` | sparse to raw conversion | AOSP libsparse; Ubuntu `android-sdk-libsparse-utils` 1:34.0.4 | packaged for arm64 |
-| `dtc` | device-tree compile/decompile | `dtc` project; Ubuntu `device-tree-compiler` 1.7.0 | packaged for arm64 |
-| `mkdtimg` | build DTBO image | AOSP `system/libufdt/utils/src/mkdtimg.c` | build from source, arm64 |
-| `fsck.erofs` | EROFS check/extract | `erofs-utils`; Ubuntu `erofs-utils` 1.7.1 | packaged for arm64 |
-| `7z` | archive handling | 7-Zip / `p7zip-full` | packaged for arm64 |
-| `unzip` | zip extraction | `unzip` 6.0 | packaged for arm64 |
-| `lz4` | LZ4 compression | `lz4` 1.9.4 | packaged for arm64 |
-| `zstd` | Zstandard compression | `zstd` 1.5.5 | packaged for arm64 |
-| `file` | magic-based type identification | `file` 5.45 | packaged for arm64 |
-| `cpio` | ramdisk archive handling | `cpio` | packaged for arm64 |
-| `xz` | xz compression | `xz-utils` | packaged for arm64 |
-| `readelf`, `objdump` | ELF inspection | `binutils` | packaged for arm64 |
-| `fdisk`, `sgdisk`, `parted` | GPT inspection | `fdisk`, `gdisk`, `parted` | packaged for arm64 |
+| `lpdump` | read dynamic partition metadata | AOSP `system/extras/partition_tools` | ABSENT — no Ubuntu package |
+| `lpunpack` | extract logical partitions | AOSP `system/extras/partition_tools` | ABSENT — no Ubuntu package |
+| `mkdtimg` | build DTBO image | AOSP `system/libufdt/utils` | ABSENT — no Ubuntu package |
+| `unpackbootimg` | legacy boot unpack | AOSP / not packaged | ABSENT — `unpack_bootimg` substitutes |
+| `avbtool` | AVB metadata and vbmeta | AOSP `external/avb/avbtool.py` | ABSENT — Group B, not approved |
+| `magiskboot` | universal boot unpack/repack | Magisk releases | ABSENT — no verified arm64 channel |
+| `sload` | sparse image to block device | android-sdk-libsparse-utils | ABSENT — not required |
+| `gcc`, `make`, `cmake` | compile AOSP partition tools | Ubuntu | ABSENT — Group C, not approved |
 
-Status: VERIFIED as absent from `PATH`. Candidate package versions were read
-with `apt-cache policy` against the configured Ubuntu `noble` arm64
-repositories; nothing was installed.
+`apt-cache search` returns nothing for `lpunpack`, `dtimg`, or `avbtool`.
 
-### Tools with No Ubuntu Package
+## 6. Installation Record
 
-`lpdump`, `lpunpack`, `magiskboot`, `mkdtimg`, and `unpackbootimg` are not
-provided as Ubuntu packages. `apt-cache search` returned nothing for
-`lpunpack`, `dtimg`, or `avbtool`; `mkbootimg` and `abootimg` are packaged but
-do not supply the dynamic-partition tools.
-
-Options, in order of preference:
-
-1. `avbtool` and `unpack_bootimg` from AOSP are single Python files. They can
-   be vendored into a generated tools directory with a recorded source URL and
-   commit, then run with the existing `python3`.
-2. `lpdump` and `lpunpack` must be built from AOSP `system/extras` with an
-   arm64 toolchain. No compiler is currently installed.
-3. `magiskboot` requires a prebuilt release binary or a full Magisk build.
-   A prebuilt binary from an unverified mirror is not acceptable.
-
-Status: BLOCKED pending approval and a source decision.
-
-## 4. Impact on the Extraction Plan
-
-The X663 `super.img` is an Android sparse image, not a raw image:
+Approved by the user: **Group A only**.
 
 ```text
-magic          0xed26ff3a
-major/minor    1 / 0
-file_hdr_sz    28
-chunk_hdr_sz   12
-blk_sz         4096
-total_blks     1,893,402
-total_chunks   7,262
-raw size       7,755,374,592 bytes (7.22 GiB)
-sparse file    7,416,581,384 bytes (6.91 GiB)
+Command:
+  apt-get -y --no-install-recommends install
+    android-sdk-libsparse-utils mkbootimg device-tree-compiler erofs-utils
+    lz4 zstd p7zip-full unzip file cpio xz-utils binutils fdisk gdisk parted
+
+Packages newly installed: 36
+Packages upgraded:         1  (liblzma5 5.4.5-1ubuntu0.3 -> 1ubuntu0.4, security)
+Packages removed:          0
+Disk used by the change:   62,857,216 bytes (59.9 MiB)
+Free space before:         74,752,163,840 bytes
+Free space after:          74,689,306,624 bytes
 ```
 
-Status: VERIFIED by reading the header only.
+The single upgrade is an Ubuntu security revision of an existing library, not
+a removal or a downgrade. No Android configuration, property, partition, or
+firmware file was touched.
 
-Without `simg2img` or an equivalent sparse decoder, `lpunpack` cannot be fed a
-raw image and no logical partition can be extracted. This is the single
-blocking gap for Stage 02 of the engineering workflow.
+Group B (AOSP `avbtool.py`, `unpack_bootimg.py`) and Group C (compiling
+`lpdump`, `lpunpack`, `mkdtimg`) were **not** installed.
 
-A `python3` sparse decoder is technically possible using the standard library
-alone, but it would be a project-authored parser. It must not be presented as
-equivalent to the AOSP implementation without a comparison test against a
-known image.
-
-Status: BLOCKED for extraction; workaround identified but unapproved.
-
-## 5. Requested Installation
-
-Nothing was installed. The following is proposed for approval.
-
-### Group A - Ubuntu packages (system-level change)
-
-```text
-android-sdk-libsparse-utils   simg2img, img2simg, sload
-mkbootimg                     mkbootimg, unpack_bootimg
-device-tree-compiler          dtc, fdtget, fdtdump
-erofs-utils                   fsck.erofs, dump.erofs
-lz4                           lz4
-zstd                          zstd
-p7zip-full                    7z
-unzip                         unzip
-file                          file
-cpio                          cpio
-xz-utils                      xz
-binutils                      readelf, objdump
-fdisk, gdisk, parted          GPT inspection
-```
-
-Reason: these are the standard Ubuntu `noble` arm64 packages for the listed
-operations. They are required to identify, convert, and inspect the X663
-images without inventing parsers.
-
-Risk: a system-level change to the shared Android environment; package
-dependencies pull additional libraries. Disk use is small relative to the
-69.62 GiB free, but the change affects the container, not only this project.
-
-### Group B - AOSP Python tools (project-local, no system change)
-
-```text
-avbtool.py      external/avb
-unpack_bootimg.py  system/tools/mkbootimg
-```
-
-Reason: single-file Python tools from the official AOSP repository, runnable
-with the installed `python3` 3.12.3.
-
-Risk: low; they are scripts, not system binaries. They must be pinned to a
-recorded commit and stored outside the device-tree source directory.
-
-### Group C - Build from AOSP source (requires a compiler)
-
-```text
-lpdump, lpunpack   system/extras/partition_tools
-mkdtimg            system/libufdt/utils
-```
-
-Reason: no packaged arm64 build exists.
-
-Risk: requires installing a C/C++ toolchain (`build-essential`, `cmake`) and
-adds build time on a memory-constrained phone.
-
-### Not Proposed
-
-- `magiskboot`: no verified arm64 distribution channel is available here. It
-  is not required while the boot image can be handled with `unpack_bootimg`
-  and `mkbootimg`.
-- Any binary from a mirror, forum, or third-party archive.
-
-## 6. Readiness Verdict
+## 7. Readiness Verdict
 
 ```text
 Environment inspection            PASS
-Present-tool execution tests      PASS
 Ext4 inspection and validation    PASS
-Compression and hashing           PASS (gzip, tar, sha256 only)
-Boot image tooling                BLOCKED (no unpack/repack tool)
-Sparse image conversion           BLOCKED (no simg2img)
+Compression: gzip, xz, lz4, zstd  PASS
+Archive: tar, cpio, 7z, unzip     PASS
+Hashing                           PASS
+Sparse conversion (simg2img)      PASS
+Boot image unpack (v2)            PASS
+Boot image repack (mkbootimg)     FAIL  (packaging defect, section 4.1)
+Device-tree compile/decompile     PASS
+EROFS inspection and extraction   PASS
+GPT inspection                    PASS  (fdisk, parted)
+ELF inspection                    PASS  (readelf, objdump)
 Dynamic partition tooling         BLOCKED (no lpdump/lpunpack)
-Device-tree tooling               BLOCKED (no dtc/mkdtimg)
-EROFS tooling                     BLOCKED (no fsck.erofs)
-Archive and type utilities        BLOCKED (no 7z/unzip/file)
-Storage for super extraction      PASS (69.62 GiB free, see matrix)
+AVB verification                  BLOCKED (no avbtool)
+DTBO creation                     BLOCKED (no mkdtimg)
+Disk capacity for extraction      PASS  (69.56 GiB free)
 Memory for streaming extraction   CONDITIONAL (1.36 GiB available)
 ```
 
-The environment is a capable but minimal Ubuntu 24.04 arm64 base. It can
-validate ext4 images, hash and compress data, and run Python tooling. It
-cannot yet open a boot image, convert a sparse super image, or unpack logical
-partitions.
+Stage 02 of `docs/ENGINEERING_WORKFLOW.md` is now partially unblocked:
+`super.img` can be converted from sparse to raw, and `boot.img` can be read.
+It is still BLOCKED for logical partition extraction because `lpunpack` is
+absent, and for boot repack because `mkbootimg` is broken.
 
-Stage 02 of `docs/ENGINEERING_WORKFLOW.md` remains BLOCKED until Group A and
-Group B are approved and installed, or an approved alternative is recorded.
-
-No image was unpacked and no system change was made.
+No firmware image was unpacked. No tool was installed outside Group A.
