@@ -278,14 +278,15 @@ an interpreter.
 
 | Tool | Purpose | Official source | Status |
 |---|---|---|---|
-| `lpdump` | read dynamic partition metadata | AOSP `system/extras/partition_tools` | ABSENT — no Ubuntu package |
-| `lpunpack` | extract logical partitions | AOSP `system/extras/partition_tools` | ABSENT — no Ubuntu package |
-| `mkdtimg` | build DTBO image | AOSP `system/libufdt/utils` | ABSENT — no Ubuntu package |
+| `lpdump` | read dynamic partition metadata | AOSP `system/extras/partition_tools` | PRESENT via `scripts/build-aosp-lp-tools.sh` (Group C) |
+| `lpunpack` | extract logical partitions | AOSP `system/extras/partition_tools` | PRESENT via `scripts/build-aosp-lp-tools.sh` (Group C) |
+| `mkdtimg` | build DTBO image | AOSP `system/libufdt/utils` | PRESENT as `tools/aosp/libufdt/mkdtboimg.py` (Python, Group C) |
 | `unpackbootimg` | legacy boot unpack | AOSP / not packaged | ABSENT — `unpack_bootimg` substitutes |
 | `avbtool` | AVB metadata and vbmeta | AOSP `external/avb/avbtool.py` | PRESENT via `tools/aosp/avb/avbtool.py` (Group B) |
 | `magiskboot` | universal boot unpack/repack | Magisk releases | ABSENT — no verified arm64 channel |
 | `sload` | sparse image to block device | android-sdk-libsparse-utils | ABSENT — not required |
-| `gcc`, `make`, `cmake` | compile AOSP partition tools | Ubuntu | ABSENT — Group C, not approved |
+| `gcc`, `make`, `clang` | compile AOSP partition tools | Ubuntu | PRESENT (Group C) |
+| `cmake` | build system | Ubuntu | ABSENT — not needed, AOSP uses Soong |
 
 `apt-cache search` returns nothing for `lpunpack`, `dtimg`, or `avbtool`.
 
@@ -316,7 +317,30 @@ was approved separately and vendored as project-local Python files under
 `tools/aosp/`. It is not a system-level change and no package was installed
 for it.
 
-Group C (compiling `lpdump`, `lpunpack`, `mkdtimg`) was **not** installed.
+Group C (compiling `lpdump`, `lpunpack`, `mkdtimg`) was approved separately and
+applied. Packages installed by Group C:
+
+```text
+Command:
+  apt-get -y --no-install-recommends install build-essential clang \
+    libssl-dev zlib1g-dev protobuf-compiler libprotobuf-dev libfmt-dev
+
+New packages:        60
+Installed size:      501.2 MiB
+Packages removed:    0
+Packages upgraded:   3  (libc6, libc-bin: security revisions; zlib1g: revision)
+```
+
+The libc6 and libc-bin upgrades are Ubuntu security revisions and are a hard
+dependency of the compiler toolchain. No package was removed.
+
+`lpdump`, `lpunpack`, and `lpmake` are built by
+`scripts/build-aosp-lp-tools.sh` from the `android-12.1.0_r27` tag. `mkdtimg`
+is replaced by the pure-Python `tools/aosp/libufdt/mkdtboimg.py`. Details,
+including the one upstream compatibility patch, are in `docs/LP_TOOLS.md`.
+
+The compiled binaries are build outputs and are not committed. They live in
+`/tmp/opencode/aosp-lp-tools/bin`.
 
 ## 7. Readiness Verdict
 
@@ -333,17 +357,18 @@ Device-tree compile/decompile     PASS
 EROFS inspection and extraction   PASS
 GPT inspection                    PASS  (fdisk, parted)
 ELF inspection                    PASS  (readelf, objdump)
-Dynamic partition tooling         BLOCKED (no lpdump/lpunpack)
+Dynamic partition tooling         PASS  (lpdump/lpunpack, synthetic round trip)
 AVB inspection (avbtool)          PASS  (vendored, reads stock vbmeta)
-DTBO creation                     BLOCKED (no mkdtimg)
-Disk capacity for extraction      PASS  (69.56 GiB free)
-Memory for streaming extraction   CONDITIONAL (1.36 GiB available)
+DTBO creation                     PASS  (mkdtboimg.py)
+Disk capacity for extraction      PASS  (67.49 GiB free)
+Memory for streaming extraction   CONDITIONAL (1.9 GiB available)
 ```
 
-Stage 02 of `docs/ENGINEERING_WORKFLOW.md` is now unblocked for the boot
-path: `boot.img` can be read, its ramdisk extracted, and the image repacked
-with the vendored toolchain, and AVB metadata can be inspected. It remains
-BLOCKED for logical partition extraction because `lpunpack` is absent.
+Stage 02 of `docs/ENGINEERING_WORKFLOW.md` is now unblocked for both paths:
+`boot.img` can be read, its ramdisk extracted, and the image repacked with the
+vendored toolchain; `super.img` can be converted to raw, its metadata read,
+and its logical partitions extracted; AVB metadata can be inspected.
 
-No firmware image was unpacked. No package was installed outside Group A;
-Group B added project-local Python files only.
+No firmware image was unpacked. Group B added project-local Python files and
+Group C added a documented build script plus the vendored Python DTBO tool;
+no firmware or device-tree file was touched.
