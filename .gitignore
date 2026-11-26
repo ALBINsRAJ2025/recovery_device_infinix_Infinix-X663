@@ -1,2 +1,10 @@
 # Local credentials - never commit.
 /git_token.txt
+
+# Immutable stock evidence - never commit.
+/stock_firmware/
+/x663_stock_dump/
+
+# Generated extraction and build work areas.
+/work/
+/out/
