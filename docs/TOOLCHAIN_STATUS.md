@@ -198,7 +198,7 @@ $ python3 -c "import gki"               -> ModuleNotFoundError
 Impact: the boot image cannot be repacked with this package. Unpacking works
 because `unpack_bootimg` imports only the standard library.
 
-Status: FAIL. Repack is BLOCKED.
+Status: FAIL for the packaged binary. Repack is resolved by section 4.1.1.
 
 Options, none applied without approval:
 
@@ -212,6 +212,37 @@ Options, none applied without approval:
 
 Do not create a stub `gki` module. A stub would hide the missing dependency
 and change behaviour only when GKI signing options are used.
+
+### 4.1.1 Resolution — Group B (2026-11-26)
+
+Option 1 was approved and applied. The complete AOSP `system/tools/mkbootimg`
+tree is vendored at `tools/aosp/mkbootimg/`, pinned to `android-12.1.0_r27`
+commit `b7c1a63d`. That branch has no `gki/` directory and all three scripts
+import only the standard library, so the missing-module failure cannot recur.
+
+Validation:
+
+```text
+synthetic header v2 image      75,776 bytes
+unpack -> repack               75,776 bytes
+differences                    19 bytes, all inside the computed id field
+components                     kernel, ramdisk, second, dtb byte-identical
+header fields                  version 2, page 2048, os 12.0.0, patch 2023-09
+reproducibility                two repacks byte-identical
+```
+
+The packaged `/usr/bin/mkbootimg` remains broken and is not used. Invoke the
+vendored script through `python3`:
+
+```bash
+python3 tools/aosp/mkbootimg/mkbootimg.py <args> -o <output>
+```
+
+Status: PASS for the vendored toolchain. Repack is UNBLOCKED.
+
+The same pin supplies `avbtool.py` at `tools/aosp/avb/`, reported as
+`avbtool 1.2.0`. See `docs/AOSP_TOOLS.md` for provenance and the stock AVB
+structure it read.
 
 ### 4.2 `sload` is not shipped
 
@@ -251,7 +282,7 @@ an interpreter.
 | `lpunpack` | extract logical partitions | AOSP `system/extras/partition_tools` | ABSENT — no Ubuntu package |
 | `mkdtimg` | build DTBO image | AOSP `system/libufdt/utils` | ABSENT — no Ubuntu package |
 | `unpackbootimg` | legacy boot unpack | AOSP / not packaged | ABSENT — `unpack_bootimg` substitutes |
-| `avbtool` | AVB metadata and vbmeta | AOSP `external/avb/avbtool.py` | ABSENT — Group B, not approved |
+| `avbtool` | AVB metadata and vbmeta | AOSP `external/avb/avbtool.py` | PRESENT via `tools/aosp/avb/avbtool.py` (Group B) |
 | `magiskboot` | universal boot unpack/repack | Magisk releases | ABSENT — no verified arm64 channel |
 | `sload` | sparse image to block device | android-sdk-libsparse-utils | ABSENT — not required |
 | `gcc`, `make`, `cmake` | compile AOSP partition tools | Ubuntu | ABSENT — Group C, not approved |
@@ -280,8 +311,12 @@ The single upgrade is an Ubuntu security revision of an existing library, not
 a removal or a downgrade. No Android configuration, property, partition, or
 firmware file was touched.
 
-Group B (AOSP `avbtool.py`, `unpack_bootimg.py`) and Group C (compiling
-`lpdump`, `lpunpack`, `mkdtimg`) were **not** installed.
+Group B (AOSP `mkbootimg`, `unpack_bootimg`, `repack_bootimg`, `avbtool.py`)
+was approved separately and vendored as project-local Python files under
+`tools/aosp/`. It is not a system-level change and no package was installed
+for it.
+
+Group C (compiling `lpdump`, `lpunpack`, `mkdtimg`) was **not** installed.
 
 ## 7. Readiness Verdict
 
@@ -293,21 +328,22 @@ Archive: tar, cpio, 7z, unzip     PASS
 Hashing                           PASS
 Sparse conversion (simg2img)      PASS
 Boot image unpack (v2)            PASS
-Boot image repack (mkbootimg)     FAIL  (packaging defect, section 4.1)
+Boot image repack (mkbootimg)     PASS  (vendored AOSP tool, section 4.1.1)
 Device-tree compile/decompile     PASS
 EROFS inspection and extraction   PASS
 GPT inspection                    PASS  (fdisk, parted)
 ELF inspection                    PASS  (readelf, objdump)
 Dynamic partition tooling         BLOCKED (no lpdump/lpunpack)
-AVB verification                  BLOCKED (no avbtool)
+AVB inspection (avbtool)          PASS  (vendored, reads stock vbmeta)
 DTBO creation                     BLOCKED (no mkdtimg)
 Disk capacity for extraction      PASS  (69.56 GiB free)
 Memory for streaming extraction   CONDITIONAL (1.36 GiB available)
 ```
 
-Stage 02 of `docs/ENGINEERING_WORKFLOW.md` is now partially unblocked:
-`super.img` can be converted from sparse to raw, and `boot.img` can be read.
-It is still BLOCKED for logical partition extraction because `lpunpack` is
-absent, and for boot repack because `mkbootimg` is broken.
+Stage 02 of `docs/ENGINEERING_WORKFLOW.md` is now unblocked for the boot
+path: `boot.img` can be read, its ramdisk extracted, and the image repacked
+with the vendored toolchain, and AVB metadata can be inspected. It remains
+BLOCKED for logical partition extraction because `lpunpack` is absent.
 
-No firmware image was unpacked. No tool was installed outside Group A.
+No firmware image was unpacked. No package was installed outside Group A;
+Group B added project-local Python files only.
