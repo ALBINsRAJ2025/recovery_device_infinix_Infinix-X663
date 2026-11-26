@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Local Git wrapper for authenticated GitHub operations.
+# Usage: scripts/git-auth <git-command> [args...]
+#
+# The token is read only when Git requests credentials for github.com.
+# It is never written, echoed, traced, or placed on a command line.
+
+set -euo pipefail
+
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+repo_root=$(CDPATH= cd -- "$script_dir/.." && pwd)
+token_file=${GIT_TOKEN_FILE:-"$repo_root/git_token.txt"}
+
+if [ "$#" -eq 0 ]; then
+    printf 'usage: %s <git-command> [args...]\n' "${0##*/}" >&2
+    exit 2
+fi
+
+if [ ! -r "$token_file" ]; then
+    printf 'error: token file is not readable: %s\n' "$token_file" >&2
+    exit 1
+fi
+
+export GIT_TERMINAL_PROMPT=0
+export X663_GIT_TOKEN_FILE="$token_file"
+
+# Clear inherited helpers for this invocation only. The replacement helper is
+# scoped to github.com and reads the token lazily when Git asks for it.
+credential_helper='!f() {
+    [ "$1" = get ] || exit 0
+    [ -r "${X663_GIT_TOKEN_FILE:-}" ] || exit 1
+    GH_TOKEN=$(tr -d "\r\n" < "$X663_GIT_TOKEN_FILE") || exit 1
+    [ -n "$GH_TOKEN" ] || exit 1
+    printf "%s\n" "username=x-access-token"
+    printf "%s\n" "password=$GH_TOKEN"
+}; f'
+
+exec git \
+    -c credential.helper= \
+    -c "credential.https://github.com.helper=$credential_helper" \
+    "$@"
