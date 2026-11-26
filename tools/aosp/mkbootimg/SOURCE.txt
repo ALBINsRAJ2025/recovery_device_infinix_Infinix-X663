@@ -1,0 +1,22 @@
+Component: AOSP mkbootimg toolchain
+Upstream: https://android.googlesource.com/platform/system/tools/mkbootimg
+Tag: android-12.1.0_r27
+Commit: b7c1a63df33e6763d2482bc9d33007f67706d131
+License: Apache-2.0 (default_applicable_licenses in Android.bp)
+Retrieved: 2026-11-26
+Method: gitiles ?format=TEXT, base64-decoded, no local modification
+
+Files:
+  27033  2a8d05d34110f66c463668f43fc812ce2e46e66459c347eaadb080271df69aa8  mkbootimg.py
+  22779  4497241a77ed7e64bc619282a91689a17f655a76419c988f42dd4f8fb4e2a72f  unpack_bootimg.py
+  14510  abda4fe2bb861bec85524efc8183a7956ea1d38695feadd4f88c0756b3aff0de  repack_bootimg.py
+
+Verify:
+  sha256sum -c <(awk 'NF==3 && $1 ~ /^[0-9]+$/ {print $2"  "$3}' SOURCE.txt)
+
+Notes:
+  This branch has no gki/ directory. All three scripts import only the
+  Python standard library, so no signing module is required to repack a
+  header v2 image.
+  No LICENSE file exists in this repository at this commit; the license is
+  declared in Android.bp as Android-Apache-2.0.
