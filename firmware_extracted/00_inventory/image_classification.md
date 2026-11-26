@@ -37,6 +37,22 @@ Tools used: `python3`, `file(1)`, vendored `unpack_bootimg`, vendored
 `avbtool` 1.2.0, and the built `lpdump`. No source file was opened for
 writing.
 
+### 1.1 Scope: Which Directories Are Firmware
+
+The workspace was re-scanned for firmware locations before enumerating:
+
+```text
+stock_firmware/       36 files, 7,649,306,972 B   firmware - in scope
+x663_stock_dump/     364 files, 20,947,389 B      device evidence - not firmware
+other directories    0 files with .img/.bin/.mbn/.elf outside stock_firmware/
+```
+
+`x663_stock_dump/` was checked with `file(1)` on every file: all 364 are text
+(ASCII, XML, SELinux policy, empty). It contains no image payload, so it is
+evidence for the device tree, not a second firmware set. No other directory in
+the workspace holds a firmware image. Therefore `stock_firmware/` is the
+complete firmware input, and this manifest covers every file in it.
+
 ## 2. Storage and Memory Check
 
 Measured before any future extraction:
