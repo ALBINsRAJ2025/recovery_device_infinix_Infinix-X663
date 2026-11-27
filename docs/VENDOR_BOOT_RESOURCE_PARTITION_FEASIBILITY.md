@@ -13,13 +13,14 @@ No partition was written, formatted, or flashed. No filesystem image was generat
 
 **FEASIBLE — INFERRED, with conditions.**
 
-The X663 `vendor_boot_a` partition is a real, kernel-enumerated, 67,108,864-byte (64 MiB) raw partition that no packaged stock component mounts or updates, and that no packaged vbmeta image describes. The stock boot image uses header version 2, so the bootloader does not need a standard Android `vendor_boot` image. The stock firmware package contains no `vendor_boot.img`, and the scatter marks both slots `is_download: false`, `is_upgradable: false`.
+The X663 `vendor_boot_a` partition is a real, kernel-enumerated, 67,108,864-byte (64 MiB) raw partition that no packaged stock component mounts or updates, and that no packaged or live vbmeta image describes. The stock boot image uses header version 2, so the bootloader does not need a standard Android `vendor_boot` image. The stock firmware package contains no `vendor_boot.img`, and the scatter marks both slots `is_download: false`, `is_upgradable: false`.
 
 The verdict is INFERRED rather than VERIFIED because:
 
 - the current raw contents of the partition are not in the dump;
-- the live `vbmeta` partition is larger than the packaged `vbmeta.img`, so its exact descriptor set is unknown;
 - no write, format, mount, or boot test was performed on hardware.
+
+The earlier live-vbmeta unknown is resolved: TASK 09 reconstructed the live set and proved it byte-identical to the packaged set (`docs/AVB_BOOT_CHAIN_ANALYSIS.md`).
 
 The conditions that make the design safe are listed in section 9. The physical test is BLOCKED until the user authorises flashing and provides a recovery path.
 
@@ -277,7 +278,7 @@ No packaged vbmeta image contains a `vendor_boot` descriptor. A byte search for 
 | `ro.boot.flash.locked` | `0` |
 | `ro.boot.veritymode` | `enforcing` |
 
-The packaged `vbmeta.img` is 4,096 bytes; the live vbmeta is reported as 9,408 bytes. The live descriptor set therefore differs from the packaged one. Whether the live vbmeta includes a `vendor_boot` descriptor is UNKNOWN.
+The live `ro.boot.vbmeta.size` is 9,408 bytes, which is exactly the sum of the four loaded vbmeta structs: `vbmeta` 3,904 + `vbmeta_system` 2,240 + `vbmeta_vendor` 1,664 + `boot` embedded 1,600. The live `ro.boot.vbmeta.digest` is the SHA-256 of those four structs concatenated in that order. The reconstructed digest and size match the live values exactly. The live vbmeta set is therefore byte-identical to the packaged set, and it contains no `vendor_boot` descriptor. See `docs/AVB_BOOT_CHAIN_ANALYSIS.md` section 10.
 
 This does not block the design, because the device is already unlocked (`verifiedbootstate=orange`, `flash.locked=0`, `device_state=unlocked`), so bootloader AVB failures are non-fatal. Separately, userspace AVB verification is already reporting errors while the system still boots:
 
@@ -291,9 +292,9 @@ The dm-verity mounts still succeed (`ro.boot.veritymode=enforcing`). In this unl
 
 ### 7.3 Re-lock risk
 
-If the bootloader is re-locked with a modified `vendor_boot`, and the live vbmeta does contain a `vendor_boot` descriptor, verification would fail and the device could refuse to boot. **Do not re-lock the bootloader while a custom image occupies `vendor_boot`.**
+If the bootloader is re-locked with a modified `vendor_boot`, AVB does not cover the partition, so AVB verification would not reject it. However, the LK vendor_boot decoder and the current contents are UNKNOWN, and a re-lock would also reject a custom boot image or custom vbmeta. **Do not re-lock the bootloader while a custom image occupies `vendor_boot`.**
 
-**Class:** no `vendor_boot` descriptor in the packaged vbmeta — VERIFIED. Live vbmeta coverage — UNKNOWN. Current AVB non-enforcement — VERIFIED from `getprop` and `dmesg`.
+**Class:** no `vendor_boot` descriptor in the packaged or live vbmeta — VERIFIED (TASK 09). Current AVB non-enforcement — VERIFIED from `getprop` and `dmesg`.
 
 ---
 
@@ -351,7 +352,7 @@ The design is feasible only if all of the following hold.
 
 15. Do not re-lock the bootloader while a custom image occupies `vendor_boot`.
 16. Do not assume the bootloader, kernel, or AVB layer understands the custom content.
-17. If the live `vbmeta` is later confirmed to cover `vendor_boot`, record it and re-evaluate.
+17. The live `vbmeta` set has been confirmed not to cover `vendor_boot` (TASK 09). Re-evaluate only if a future firmware changes the vbmeta set.
 
 ### 9.6 Update and recovery behaviour
 
@@ -369,7 +370,7 @@ The design is feasible only if all of the following hold.
 
 | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
-| Live vbmeta covers `vendor_boot` and the bootloader is re-locked | Low | High (no boot) | Do not re-lock; verify live vbmeta before re-locking |
+| LK vendor_boot decoder rejects the custom image on a locked boot path | Low | High (no boot) | Do not re-lock; physical test before relying on it |
 | OTA or `fastboot update` overwrites the resource image | Medium | Medium (resources missing) | Re-flash after updates; recovery boots without it |
 | Wrong slot written (`vendor_boot_b` instead of `_a`) | Medium | Low (resource missing, boot unaffected) | Resolve by-name, verify GPT index 29, log the chosen path |
 | Image larger than 67,108,864 bytes | Low | High (overwrites `dtbo_a`) | Hard size check before write; reject |
@@ -404,7 +405,7 @@ Status:                    FEASIBLE (INFERRED); physical test BLOCKED
 
 ## 12. Open items required before generating an image
 
-1. Confirm the live `vbmeta` descriptor set, or explicitly accept the unlocked-bootloader risk.
+1. Decide the boot-image AVB strategy (rely on the unlocked state, replace vbmeta, or recover the stock key) as described in `docs/AVB_BOOT_CHAIN_ANALYSIS.md` section 12.2.
 2. Capture the current raw contents of `vendor_boot_a` (read-only dump) to confirm it is empty or stale, and to preserve a rollback copy.
 3. Confirm TWRP's `ueventd` creates `/dev/block/by-name/vendor_boot_a`, or commit to the raw path fallback.
 4. Confirm the recovery SELinux policy can mount the block device, or run recovery permissive.
@@ -437,14 +438,13 @@ Items 1–3 are evidence gaps. Items 4–9 are design and test tasks that belong
 ### INFERRED
 
 - The bootloader does not require a valid `vendor_boot` image for this header-v2 configuration.
-- Writing an EXT4 filesystem to `vendor_boot_a` will not break the normal boot chain in the current unlocked state.
+- Writing an EXT4 filesystem to `vendor_boot_a` should not break the normal boot chain in the current unlocked state, provided the LK vendor_boot decoder is not called on a header-v2 boot.
 - TWRP recovery will enumerate the same partition because it uses the same kernel and GPT.
 - The live `userdata` resize and the `otp`/`flashinfo` sentinels are scatter encoding artefacts, not layout errors.
 
 ### UNKNOWN
 
 - The current raw contents of `vendor_boot_a` and `vendor_boot_b`.
-- The exact descriptor set of the live `vbmeta` partition (size 9,408 vs packaged 4,096).
 - Whether the factory wrote a valid `vendor_boot` image through a step outside the scatter.
 - Whether LK evaluates `vendor_boot` on a header-v2 boot path (code exists; call path not traced).
 
@@ -475,7 +475,7 @@ Items 1–3 are evidence gaps. Items 4–9 are design and test tasks that belong
 | EXT4/JBD2/MMC/GPT kernel support | PASS |
 | Stock consumer search (fstab, init, ramdisk, super, dm) | PASS |
 | Packaged AVB descriptor search | PASS (no `vendor_boot`) |
-| Live AVB descriptor set | UNVERIFIED |
+| Live AVB descriptor set | PASS (TASK 09: digest and size match) |
 | Current partition contents | BLOCKED (no dump) |
 | Recovery enumeration | UNVERIFIED (inferred) |
 | Physical write/format/mount test | BLOCKED |
