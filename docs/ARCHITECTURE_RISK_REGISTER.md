@@ -32,7 +32,7 @@ observed facts, UNKNOWN means the evidence does not settle it.
 | R-13 | Repacked `boot.img` invalidates the AVB hash descriptor | Medium | Certain | VERIFIED |
 | R-14 | Writing both `vendor_boot` slots doubles the blast radius | High | Low | VERIFIED |
 | R-15 | LK `vendorbootimg_decap` path unproven | Low | Low | UNKNOWN |
-| R-16 | Current contents of `vendor_boot_a` unknown | Low | Certain | UNKNOWN |
+| R-16 | `vendor_boot_a` reads as all zeros; dump provenance unrecorded | Low | Certain | INFERRED |
 | R-17 | `fastboot boot` (temporary recovery) unproven | Medium | Medium | UNKNOWN |
 | R-18 | Preloader partitions are a hard-brick hazard | Critical | Low | VERIFIED |
 | R-19 | No independent subagent review was possible | Medium | Certain | VERIFIED |
@@ -423,11 +423,29 @@ The LK image contains a `vendorbootimg_decap` code path. It has never been
 exercised on this device, and the design does not use it. Risk only if a future
 change attempts a real `vendor_boot` image.
 
-### R-16 — Current contents of `vendor_boot_a` unknown
+### R-16 — Current contents of `vendor_boot_a`
 
-No dump exists. The partition is not read by anything, so the only consequence is
-that stale bytes remain outside the filesystem. Harmless, but it means "erase
-before write" is the safer procedure.
+| | |
+|---|---|
+| Severity | Low |
+| Likelihood | Certain |
+| Class | INFERRED |
+| Evidence | `vendor_boot.bin` in the worktree root, 67,108,864 B, byte-identical to 64 MiB of zeros (`md5 7f614da9329cd3aebf59b91aadc30bf0`), created 2026-11-28 14:49, owner uid 10255 / gid 1023 |
+
+If that file is a dump of `vendor_boot_a`, the partition is empty: 67,108,864
+zero bytes and not one non-zero byte. Its provenance is not recorded — this task
+did not create it and cannot confirm which partition was read or by what method —
+so the conclusion is inferred, not verified.
+
+Two consequences, neither harmful:
+
+1. The first write destroys nothing, so no stock `vendor_boot` image needs to be
+   preserved before the resource image is flashed.
+2. The partition already reads as the "erased" row of the degradation matrix, so
+   the first TWRP boot on the untouched device exercises the degraded path
+   automatically and must still reach the UI. That is a free acceptance test.
+
+The file is a device dump and must not be committed.
 
 ### R-18 — Preloader partitions are a hard-brick hazard
 

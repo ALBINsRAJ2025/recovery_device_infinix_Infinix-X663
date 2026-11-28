@@ -385,6 +385,18 @@ invariant is the acceptance test for the whole design, and it must be exercised 
 deliberately writing a corrupt image to the partition on hardware, with a known
 restore path.
 
+### 8.1 The current state is the first row
+
+A file `vendor_boot.bin` appeared in the worktree during this task: 67,108,864 B,
+byte-identical to 64 MiB of zeros (`md5 7f614da9329cd3aebf59b91aadc30bf0`), no
+non-zero byte. If it is a dump of `vendor_boot_a`, the partition is empty and the
+first TWRP boot on the untouched device exercises the "partition erased" row
+without any deliberate corruption.
+
+Its provenance is unrecorded — this task neither created it nor can confirm which
+partition was read — so this is INFERRED, not verified. It is a device dump and
+must not be committed.
+
 ---
 
 ## 9. Update and restore procedure
