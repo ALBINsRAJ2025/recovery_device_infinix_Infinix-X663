@@ -12,6 +12,11 @@ an explicit, minimal, and auditable source plan for the TASK 14 recovery design.
 
 ## 1. Source selection
 
+> Branch-set note (TASK 15, verified 2026-11-28): the platform manifest currently
+> exposes `twrp-11`, `twrp-12.1`, `twrp-14` and `twrp-14.1`. The task-mandated
+> target `twrp-12.1` was selected and is not renamed or deleted; it is, however,
+> no longer the newest branch. Commit-level pinning is recommended regardless.
+
 | # | Source repository | Branch / tag / commit | Destination path in source tree | Purpose | Class |
 |---|---|---|---|---|---|
 | S-01 | `minimal-manifest-twrp/platform_manifest_twrp_aosp` | branch `twrp-12.1` @ `6dc117d9cbd08430daa16db2013560e1c4017fa8` | (repo root) | Official TWRP 12.1 integration manifest | REQUIRED |
