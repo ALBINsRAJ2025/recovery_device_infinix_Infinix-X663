@@ -66,26 +66,65 @@ Keep explanations in commit messages and `docs/`. Do not put README files or ver
 
 ## Git Policy
 
-1. Commit every completed independently meaningful edit immediately.
-2. Never accumulate unrelated edits for a later bulk commit.
-3. Make one commit per atomic change.
-4. Explain every changed flag, property, variable, and configuration value.
-5. For an error fix, include the original error, cause, fix, and validation.
-6. Use concise technical commit subjects.
-7. Push only after the repository, branch, and authentication are verified and local validation succeeds.
-8. Never force-push or rewrite shared history without explicit authorization.
+This convention applies to all development: `BoardConfig.mk`, `device.mk`, recovery fstab, init scripts, the EXT4 resource image, build scripts, and GitHub Actions.
 
-Use this commit body template:
+### Atomicity
+
+1. One atomic change, one commit.
+2. Commit every completed independently meaningful edit immediately.
+3. Never accumulate unrelated edits for a later bulk commit.
+4. Never mix a fix and a feature, or a configuration change and a documentation change, in one commit.
+
+### Subject line
+
+Format:
+
+```text
+type(scope): imperative summary
+```
+
+- Lowercase after the colon. No trailing period. 72 characters or fewer.
+- Imperative mood: `define`, `correct`, `add`, `remove`, not `defined` or `defines`.
+- Allowed types: `feat`, `fix`, `docs`, `build`, `ci`, `refactor`, `perf`, `test`, `chore`, `revert`.
+- Allowed scopes: `board`, `device`, `recovery`, `resource`, `kernel`, `fstab`, `scripts`, `ci`, `docs`, `agents`.
+- A commit has exactly one type. If a change needs two, split it.
+
+### Required body
+
+Every commit explains what changed, why, and what evidence supports it. Every changed flag, property, variable, and configuration value is explained in the body, because implementation files carry no comments.
+
+A normal configuration change uses this template:
 
 ```text
 Change:
 Purpose:
-Configuration/flag explanation:
-Original error, if applicable:
-Root cause, if applicable:
+Flag explanation:
+Validation:
+```
+
+An error correction uses this template:
+
+```text
+Original error:
+Why it happens:
+Root cause:
 Fix:
 Validation:
 ```
+
+Rules for the error template:
+
+- `Original error` must contain the exact error text as observed. Never paraphrase, summarise, or reconstruct it from memory.
+- `Why it happens` describes the mechanism that produced the error.
+- `Root cause` names the actual defect, which is not always the line that failed.
+- `Validation` must name the check that exercises the failure path, not merely the build that succeeded.
+
+Do not record a fix as successful when the failure path was not exercised.
+
+### Push
+
+5. Push only after the repository, branch, and authentication are verified and local validation succeeds.
+6. Never force-push or rewrite shared history without explicit authorization.
 
 ## Testing and Status
 
