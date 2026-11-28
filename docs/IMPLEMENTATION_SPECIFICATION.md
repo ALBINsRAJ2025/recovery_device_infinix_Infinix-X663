@@ -348,20 +348,42 @@ define or remap the domains for the staged services.
 | Validation | `dmesg`/`logcat` scan after a boot |
 | Status | BLOCKED |
 
-### REQ-SEC-04 — vendor SELinux types must not be assumed present
+### REQ-SEC-04 — every label on the image must exist in the built policy
 
-The source labels recorded in `selinux_xattrs.csv` (`hal_keymaster_default_exec`,
-`hal_gatekeeper_default_exec`, `hal_tee_default_exec`, `mobicore_exec`,
-`trustonic_kmsetkey_ca_exec`, `mobicore_vendor_file`, `same_process_hal_file`) are
-**vendor-policy types**. Recovery does not mount `/vendor`, so the vendor policy is
-not loaded, and those types are undefined in the recovery policy.
+The source labels recorded in `selinux_xattrs.csv` are vendor-policy types
+(`hal_keymaster_default_exec`, `hal_gatekeeper_default_exec`,
+`hal_tee_default_exec`, `mobicore_exec`, `trustonic_kmsetkey_ca_exec`,
+`mobicore_vendor_file`, `same_process_hal_file`, `vendor_file`). The stock
+recovery `/sepolicy` already defines all of them, so they can be applied as
+recorded. The built TWRP policy must still be checked, because a build that
+replaces the policy can drop them.
 
 | | |
 |---|---|
-| Acceptance | either the recovery policy defines the required types, or the image carries labels the recovery policy knows |
-| Validation | `sesearch`/`checkpolicy` on the built policy for each label used on the image |
-| Status | BLOCKED |
-| Note | applying the source labels unchanged to an image whose policy does not define them yields unknown-context files, not a working TEE |
+| Acceptance | every label used on the image is a defined type in the built `/sepolicy` |
+| Validation | extract the label set from the image (`debugfs ea_get ... security.selinux`) and check each against the built policy's type list |
+| Status | PASS for the stock policy (all eight names present); UNVERIFIED for a TWRP build |
+| Note | a label whose type the policy does not define yields an unknown-context file, which is denied at open time and looks like a missing library |
+
+The stock policy evidence:
+
+```text
+$ file firmware_extracted/01_boot/ramdisk/sepolicy
+sepolicy: SE Linux policy v30 8 symbols 7 ocons      (1,134,993 B)
+
+$ strings sepolicy | grep gatekeeper
+gatekeeper_data_file
+hal_gatekeeper_client
+hal_gatekeeper_default_exec
+hal_gatekeeper_hwservice
+gatekeeperd_exec
+hal_gatekeeper
+gatekeeper_service
+hal_gatekeeper_server
+```
+
+`resource_file` is **not** in the stock policy, so REQ-SEC-02 must either add it
+or reuse `vendor_file`, which is present.
 
 ### REQ-SEC-05 — enforcing, unless a documented decision says otherwise
 

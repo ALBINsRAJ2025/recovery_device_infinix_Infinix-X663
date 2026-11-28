@@ -384,17 +384,26 @@ not gain the ability to unmount its own library source.
 |---|---|---|
 | Live device | enforcing, 1,564 denials, all `permissive=0` | VERIFIED |
 | Recovery policy | contains `recovery` domain + 10 `recovery_*` types | VERIFIED |
-| Stock `/resource` label | no rule exists | VERIFIED |
+| Stock `/resource` label | no rule exists; no `resource_file` type either | VERIFIED |
+| Vendor types in the recovery policy | `mobicore`, `mobicore_vendor_file`, `hal_keymaster_default`, `hal_gatekeeper_default_exec`, `hal_tee_default`, `trustonic_kmsetkey_ca`, `same_process_hal_file`, `vendor_file` all present | VERIFIED |
 | Label to assign | must be set at image creation; the workspace cannot set xattrs | BLOCKED (apply) |
+| Allow rules for `/resource` | absent; must be added | INFERRED |
 | TWRP policy content | not in this repository | UNVERIFIED |
 | Vendor HAL services under TWRP policy | unproven | UNVERIFIED |
 
-Two consequences. First, `/resource` needs a file context and a domain that may
-read and execute from it; without a policy addition the staged services are
-denied. Second, the `[resource]` binaries need an `exec_type` and their own
-domain, otherwise `init` cannot transition to them.
+The stock recovery `/sepolicy` is a 1,134,993-byte SELinux policy v30 that
+already defines every vendor type the resource set is labelled with. That
+removes one suspected blocker: the recorded labels can be applied as they are,
+and the exec types that `init` needs for a domain transition already exist. A
+new `resource_file` type is therefore optional, not required — `vendor_file` is
+present and is the cheaper choice.
 
-This is the largest unquantified area of the design and is recorded as a
+What is still missing is narrower than "no policy": a `file_contexts` entry for
+`/resource(/.*)?`, and the allow rules that let `recovery` (and the domains the
+services run in) read and execute from it. Those rules are not in the stock
+policy because the tree does not exist in stock.
+
+This remains the largest unquantified area of the design and is recorded as a
 condition, not a solved problem.
 
 ---
