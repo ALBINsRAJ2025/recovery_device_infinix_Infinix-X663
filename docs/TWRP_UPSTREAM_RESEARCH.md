@@ -40,6 +40,24 @@ was built.
 The branch was freshly cloned with `git clone --depth 1 -b twrp-12.1`; no cached
 content was used.
 
+### 1.1.1 Current branch set — verified during TASK 15
+
+The platform manifest repository currently exposes four recovery branches:
+
+| Branch | HEAD | Default platform revision | Tip subject | Tip date |
+|---|---|---|---|---|
+| `twrp-11` | `48a1ac925fb112f09cfa6313922726b20125170d` | `refs/tags/android-11.0.0_r29` | Add python3 repo | 2022-07-03 |
+| `twrp-12.1` | `6dc117d9cbd08430daa16db2013560e1c4017fa8` | `refs/tags/android-12.1.0_r4` | Update twrp-default.xml — Add system_extras | 2025-02-01 |
+| `twrp-14` | `489c29282b8bc6ecd512c71c3db9680e37cc1279` | `refs/tags/android-14.0.0_r17` | Fix unexistant branch in some TeamWin repositories | 2025-04-05 |
+| `twrp-14.1` | `cb31ddec08f495d3f70631b22140642d0045ba0d` | `refs/tags/android-14.0.0_r67` | add gflags | 2025-05-19 |
+
+Deviation from the TASK 15 starting assumption: the branch is not renamed or
+deleted, but it is no longer the only recovery branch and is no longer the newest.
+Whether `twrp-12.1` counts as *superseded* is a judgement that the task mandate
+(`Target: TWRP 12.1`) resolves in favour of keeping it as the selected target;
+the newer branches are recorded here so the source plan can state the reason
+explicitly and recommend commit-level pinning.
+
 ### 1.2 The branch README — verified contents
 
 The `README.md` on `twrp-12.1` states:
