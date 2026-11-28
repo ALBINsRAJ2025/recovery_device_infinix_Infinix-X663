@@ -268,7 +268,7 @@ fallback costs roughly 3.9 MiB of uncompressed ramdisk and needs no linker work.
 | Nothing in the stock system mounts or updates it | VERIFIED |
 | No AVB descriptor, absent from the live vbmeta digest | VERIFIED |
 | Header v2 does not consume `vendor_boot` | VERIFIED |
-| Current contents unknown | UNKNOWN |
+| Current contents read as 64 MiB of zeros (`vendor_boot.bin`, provenance unrecorded) | INFERRED |
 | LK `vendorbootimg_decap` branch unproven | UNKNOWN |
 
 Conditions (all binding):
@@ -298,7 +298,7 @@ the contents of the partition:
 | `etc/init/*.rc` (8 files) | — | **device tree** | init parses them before `/resource`; must be redeclared |
 | `etc/fstab.mt6768`, `etc/vintf/*`, `odm/etc/*` | — | **nowhere** | reference only; TWRP supplies its own |
 
-The `ueventd` row is the second load-bearing correction in this review. The
+The `ueventd` row is another load-bearing correction in this review. The
 resource partition cannot own the device-node rules for the hardware it ships
 drivers for, because `ueventd` consumes its rules in `early-init`, long before
 `/resource` is mounted, and it cannot re-read them afterwards. `/dev/mobicore`,
