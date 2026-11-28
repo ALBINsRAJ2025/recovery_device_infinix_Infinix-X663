@@ -311,11 +311,17 @@ evidenced, so it must not be promised as the test path.
 | Severity | Medium |
 | Likelihood | Certain |
 | Class | VERIFIED |
-| Evidence | All four requested reviewers terminated with `Free usage limit reached`; both TASK 13 reviewers failed the same way |
+| Evidence | All four requested reviewers failed with `Free usage limit reached`; two in TASK 13 and two in TASK 14 |
 
 This review is evidence-based but single-authored. A single reviewer can miss a
 class of error that a second reader catches, and this document is the only place
 that limitation is recorded.
+
+Since the last update, all four reviewers have now failed the same way, including
+the two new launches made during this TASK 14 pass (boot-image-specialist and
+twrp-device-auditor). The independent review therefore remains unavailable, and
+the upstream source inspection performed directly during this task substitutes for
+the parts of the review that required TWRP source access.
 
 **Mitigation:** run the independent review when subagents are available, before
 the device tree is written; treat this document as provisional until then.
@@ -387,12 +393,32 @@ ramdisk first.
 | Severity | High |
 | Likelihood | Medium |
 | Class | UNKNOWN |
-| Evidence | No TWRP source tree in this repository |
+| Evidence | No TWRP source tree in this repository (source now reached via the VM at `172.198.68.86` and GitHub, 2026-11-28) |
 
 Five things are assumed about the selected TWRP revision: its `ld.config.txt`
 shape, that its `recovery` links the keymaster client libraries, its fstab v2
-syntax, its policy's ability to host vendor HALs, and its ramdisk layout. All five
-are unverified.
+syntax, its policy's ability to host vendor HALs, and its ramdisk layout.
+
+Progress since TASK 14 opened:
+
+- TWRP core recovery source located (`TeamWin/Team-Win-Recovery-Project`, default
+  branch `android-9.0`).
+- TWRP vendor recovery overlays located (`TeamWin/android_vendor_twrp`, default
+  branch `android-12.1`).
+- The X663's own TWRP 12.1 device tree located and inspected
+  (`ALBINsRAJ2025/recovery_device_infinix_Infinix-X663`, branch
+  `twrp12.1-fw-v670`, 153 files).
+
+That resolves the source-availability sub-question. The remaining sub-questions are
+answered partially and must not be conflated: TWRP's own init sets
+`LD_LIBRARY_PATH=/sbin` and `LD_CONFIG_FILE=/sbin/ld.config.txt`; the device tree
+further exports
+`LD_LIBRARY_PATH=/system/lib64:/vendor/lib64:/vendor/lib64/hw:/system/lib64/hw`.
+
+So the design question is no longer "where does the TWRP 12.1 source live" but "does
+the build of `twrp12.1-fw-v670` use that export for the binaries it stages" — which
+is INFERRED from the device tree content and must be confirmed from the built
+ramdisk.
 
 **Mitigation:** read the built ramdisk from the first successful TWRP build before
 committing to the resource design.
@@ -423,19 +449,20 @@ The LK image contains a `vendorbootimg_decap` code path. It has never been
 exercised on this device, and the design does not use it. Risk only if a future
 change attempts a real `vendor_boot` image.
 
-### R-16 — Current contents of `vendor_boot_a`
+### R-16 — Contents of the stock `vendor_boot` partition
 
 | | |
 |---|---|
 | Severity | Low |
 | Likelihood | Certain |
-| Class | INFERRED |
-| Evidence | `vendor_boot.bin` in the worktree root, 67,108,864 B, byte-identical to 64 MiB of zeros (`md5 7f614da9329cd3aebf59b91aadc30bf0`), created 2026-11-28 14:49, owner uid 10255 / gid 1023 |
+| Class | VERIFIED |
+| Evidence | `vendor_boot.bin` in the worktree root, 67,108,864 B, byte-identical to 64 MiB of zeros (`md5 7f614da9329cd3aebf59b91aadc30bf0`); the user reports it was taken with `mtkclient` as a backup from the stock ROM |
 
-If that file is a dump of `vendor_boot_a`, the partition is empty: 67,108,864
-zero bytes and not one non-zero byte. Its provenance is not recorded — this task
-did not create it and cannot confirm which partition was read or by what method —
-so the conclusion is inferred, not verified.
+The backup is therefore the stock ROM's `vendor_boot` content: 67,108,864 zero
+bytes and not one non-zero byte. The design target is blank by stock definition.
+
+This differs from the device's live partition, whose current content is unknown;
+a restore path should still back up the live `vendor_boot_a` before any write.
 
 Two consequences, neither harmful:
 

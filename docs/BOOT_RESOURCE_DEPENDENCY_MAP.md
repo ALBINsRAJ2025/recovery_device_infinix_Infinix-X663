@@ -292,6 +292,49 @@ That costs the vendor `lib64` (2,894,168 B) + `bin` (945,472 B) + system `lib64`
 inside a 32 MiB partition that already holds a 10.86 MB kernel and a 119 KB DTB.
 It fits, but it is the reason the two-namespace design is worth attempting first.
 
+### 2.9 TWRP source findings (2026-11-28, VM `172.198.68.86` and GitHub)
+
+TWRP source was located and read. Findings change the shape of §2 but not the
+conclusion:
+
+| Source | Location | Relevant content |
+|---|---|---|
+| TWRP core recovery | `TeamWin/Team-Win-Recovery-Project` (default branch `android-9.0`) | `etc/init.rc`, `etc/init.recovery.*.rc`, `etc/init.recovery.vold_decrypt.*` |
+| TWRP vendor overlays | `TeamWin/android_vendor_twrp` (default branch `android-12.1`) | overlay hooks for vendor recovery components |
+| TWRP device tree | `ALBINsRAJ2025/recovery_device_infinix_Infinix-X663` (branch `twrp12.1-fw-v670`) | the X663's own TWRP 12.1 ramdisk content, fstab and HAL services |
+
+Findings:
+
+1. TWRP's recovery init sets `export LD_LIBRARY_PATH /sbin` and
+   `export LD_CONFIG_FILE /sbin/ld.config.txt`, and runs a oneshot service
+   `ldconfigtxt /sbin/touch /sbin/ld.config.txt`. So the effective linker
+   configuration for TWRP is TWRP-controlled (`/sbin/ld.config.txt`) rather than
+   the AOSP stock path used by the MediaTek recovery.
+2. The X663 device tree additionally exports in `on init`:
+   `LD_LIBRARY_PATH /system/lib64:/vendor/lib64:/vendor/lib64/hw:/system/lib64/hw`.
+   This is the mechanism by which the vendor TEE libraries at
+   `/vendor/lib64` resolve for this device's TWRP build.
+3. TWRP implements its own FBE decryption machinery:
+   `crypto/vold_decrypt/init.recovery.vold_decrypt.{rc,keymaster-3-0.rc,qseecomd.rc}`
+   plus HAL services under `u:r:recovery:s0` started on
+   `property:hwservicemanager.ready=true`.
+4. TWRP starts HALs through a host-side `hwservicemanager`-style
+   `property:hwservicemanager.ready=true` gate, and manages storage/log state
+   via `tw.storage.path` / `tw.log.path`, with a `/metadata/twrp` staging
+   directory.
+
+Design consequence: the two-section `ld.config.txt` design (§2.6) is not yet
+proved against the TWRP 12.1 revision this device will actually build, because
+the effective configuration lives in TWRP sources rather than only in the stock
+ramdisk. The alternative — keeping ELF objects in the ramdisk and exporting
+`LD_LIBRARY_PATH` from `init` — is demonstrably the mechanism the user's own
+device tree uses, and it is the cheaper fix for the SONAME problem
+(`/vendor/lib64/hw` keeps implementations separated from the clients).
+
+Classification: VERIFIED (source read) for the existence of TWRP's export and
+service; INFERRED (that the built recovery for this device uses them) — the device
+tree confirms it.
+
 ---
 
 ## 3. The resource closure — what may live on the partition
