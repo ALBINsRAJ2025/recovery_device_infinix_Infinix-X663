@@ -93,7 +93,7 @@ For reproducible CI:
 3. Pin the X663 device tree to branch head `3b778d5d…` of `twrp12.1-fw-v670`.
 4. Pin LineageOS recovery-support forks to the revisions named in `twrp-default.xml`.
 
-## 4. Source plan status
+## 5. Source plan status
 
 | Item | Status |
 |---|---|
@@ -104,3 +104,23 @@ For reproducible CI:
 | Source tree initialised (repo init/sync) | BLOCKED — environment |
 | Source tree synced to full depth | BLOCKED — environment |
 | Build executed | BLOCKED — environment |
+
+## 6. Independent review — branch selection and build target (TASK 15)
+
+Read-only, performed directly during TASK 15 (subagent reviewers unavailable —
+see R-19 in `docs/ARCHITECTURE_RISK_REGISTER.md`).
+
+| Question | Finding | Verdict |
+|---|---|---|
+| Is the `twrp-12.1` branch the correct target? | VERIFIED against live manifest; branch not renamed/deleted; however four branches now exist (`twrp-11`, `twrp-12.1`, `twrp-14`, `twrp-14.1`), and `twrp-12.1` is no longer the newest. Task mandate (`Target: TWRP 12.1`) retains the selection. | SELECTED (task-mandated); supersession flagged |
+| Is `mka bootimage` the correct build target? | VERIFIED from `BoardConfig.mk` (`BOARD_USES_RECOVERY_AS_BOOT := true`, `TW_HAS_NO_RECOVERY_PARTITION := true`) and branch README (build target reflects stock recovery location; `mka bootimage` = boot image ramdisk). | SELECTED |
+| Is `mka recoveryimage` acceptable? | NO — no stock recovery partition on this device. | REJECTED |
+| Is `mka vendorbootimage` acceptable? | NO — design rejects a standard Android `vendor_boot` image. | REJECTED |
+
+## 7. Conclusion of the source plan
+
+The source plan for the TASK 14 architecture is written and internally consistent
+with the official `twrp-12.1` upstream evidence. The remaining blockers are all
+environmental (repo tool, full source tree, build host, build execution) and are
+recorded in `docs/TWRP_UPSTREAM_RESEARCH.md` §5.
+
