@@ -43,7 +43,7 @@ Measured from `firmware_extracted/01_boot/ramdisk`:
 | `/init.recovery.mt6768.rc` | imported as `/init.recovery.${ro.hardware}.rc` | init |
 | `/sepolicy` | recovery SELinux policy | init |
 | `/plat_file_contexts`, `/plat_property_contexts`, `/vendor_file_contexts`, `/vendor_property_contexts`, `/odm_*`, `/product_*`, `/system_ext_*` | label and property tables | init, ueventd |
-| `/res/images` | 93 files — TWRP UI assets in the stock image | recovery |
+| `/res/images` | 93 files — the stock recovery's UI images; TWRP ships its own set in the same location | recovery |
 | `/linkerconfig/` | target for the `ld.config.txt` copy | linker |
 | `/first_stage_ramdisk/system/bin` | `e2fsck`, `snapuserd` | first-stage init |
 | `/prop.default`, `/default.prop` | initial properties | init |
