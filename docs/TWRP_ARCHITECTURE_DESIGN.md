@@ -431,11 +431,13 @@ affordable but unnecessary.
 
 ## 13. Element 12 — recovery fstab and partition mapping
 
-TWRP must not inherit the stock `recovery.fstab`. That file is the MediaTek
-template: 40 entries, 24 of which resolve and 16 of which name partitions that do
-not exist (`lk`, `lk2`, `tee1`, `tee2`, `scp1`, `scp2`, `sspm_1`, `sspm_2`,
-`md1img`, `gz1`, `gz2`, `spmfw`, `logo`, plus the non-existent `md1dsp`, `dtbo`,
-`vbmeta`).
+TWRP must not inherit the stock `recovery.fstab`. That file is the unmodified
+MediaTek `fstab.in.mt6768` template: 40 mount entries, 24 of which resolve and 16
+of which do not — 13 slotted partitions named without `slotselect` (`lk`, `lk2`,
+`logo`, `tee1`, `tee2`, `scp1`, `scp2`, `sspm_1`, `sspm_2`, `md1img`, `gz1`,
+`gz2`, `spmfw`) and 3 names that exist nowhere (`md1dsp`, `dtbo`, `vbmeta`). Two
+further lines are vold-managed wildcard devices (`/devices/platform/externdevice*`,
+`/devices/platform/mt_usb*`), not partitions.
 
 **Decision: APPROVED WITH CONDITIONS.** The fstab is written from the live
 58-name namespace, `/cache` is not declared (it does not exist; `/tmp` is the
