@@ -86,7 +86,7 @@ type(scope): imperative summary
 - Lowercase after the colon. No trailing period. 72 characters or fewer.
 - Imperative mood: `define`, `correct`, `add`, `remove`, not `defined` or `defines`.
 - Allowed types: `feat`, `fix`, `docs`, `build`, `ci`, `refactor`, `perf`, `test`, `chore`, `revert`.
-- Allowed scopes: `board`, `device`, `recovery`, `resource`, `kernel`, `fstab`, `scripts`, `ci`, `docs`, `agents`.
+- Allowed scopes: `board`, `device`, `recovery`, `resource`, `kernel`, `fstab`, `scripts`, `ci`, `build`, `docs`, `agents`.
 - A commit has exactly one type. If a change needs two, split it.
 
 ### Required body
