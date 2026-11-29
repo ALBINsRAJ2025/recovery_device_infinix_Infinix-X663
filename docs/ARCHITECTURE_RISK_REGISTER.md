@@ -350,8 +350,10 @@ before any `git add -A`. It was not created by this task and was not deleted.
 | Class | VERIFIED |
 | Evidence | Partition 33,554,432 B; stock image 27,183,104 B; headroom 6,371,328 B; kernel 10,855,427 B; DTB 119,464 B |
 
-The ramdisk budget is 22,575,829 B before alignment. A TWRP ramdisk with its own
-library set is large; a v2 header has no separate vendor ramdisk to spill into.
+The conservative ramdisk cap is 21,526,528 B, and `original_image_size` must not
+exceed 32,505,856 B; both include alignment and AVB packaging as derived in
+`docs/BOOT_IMAGE_SIZE_BUDGET.md`. A TWRP ramdisk with its own library set is
+large, and a v2 header has no separate vendor ramdisk to spill into.
 
 **Mitigation:** measure the built ramdisk before adding anything optional; keep
 the resource partition for everything non-essential.
