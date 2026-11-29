@@ -44,13 +44,18 @@ dtb_off(R)  = A(ramdisk_off + A(R, 2048), 2048)
 original(R) = A(dtb_off(R) + 119464, 2048)
 vbmeta_off  = A(original(R), 4096)
 vbmeta_pad  = A(actual_vbmeta_blob_size, 4096)
-final_end   = vbmeta_off + vbmeta_pad + 4096
+required_content_end = vbmeta_off + vbmeta_pad + 4096
 ```
 
 `vbmeta_pad` is the padded vbmeta block, and the last 4096 bytes are the padded
 AVB footer block. The 64-byte `AVBf` structure sits at the end of that footer
 block. The current stock vbmeta blob is 1,600 B, so its padded block is 4096 B.
 If signing options change the blob size, `vbmeta_pad` must be recomputed.
+
+`required_content_end` is the minimum capacity needed by the content. With a
+fixed `--partition_size 33554432`, every successful non-sparse `add_hash_footer`
+output is padded to **exactly 33,554,432 B**, not merely to an arbitrary size
+below that ceiling.
 
 These rules come from the vendored `tools/aosp/avb/avbtool.py` `add_hash_footer`
 implementation (padding at lines 3477–3513), not from an estimated overhead.
@@ -75,9 +80,10 @@ The final file is exactly the partition size because `avbtool` inserts a
 
 ## 4. Maximum sizes
 
-### 4.1 Exact aligned ceiling for the current vbmeta shape
+### 4.1 Exact aligned physical-layout ceiling for the current vbmeta shape
 
-The largest ramdisk satisfying the formula above with a 1,600 B vbmeta blob is:
+The largest ramdisk satisfying the physical layout formula above with a 1,600 B
+vbmeta blob is:
 
 | Quantity | Exact value |
 |---|---:|
@@ -90,7 +96,22 @@ The largest ramdisk satisfying the formula above with a 1,600 B vbmeta blob is:
 | Remaining slack after footer block | **0 B** |
 
 The next byte of ramdisk changes page alignment and exceeds the partition. This
-zero-slack ceiling is **not** an implementation target.
+zero-slack physical ceiling is **not** an implementation target.
+
+It is also **not** an `add_hash_footer` acceptance ceiling. Vendored `avbtool`
+reserves a generic `MAX_VBMETA_SIZE + MAX_FOOTER_SIZE = 65,536 + 4,096 =
+69,632 B` before it considers the actual vbmeta shape. It therefore rejects
+`original_image_size > 33,484,800 B` (`avbtool.py` lines 2180–2181 and
+3380–3388, rejection at 3422–3426). The physical row exceeds that generic gate
+by 61,440 B. Under the same component layout:
+
+```text
+largest ramdisk accepted by the generic gate = 22,505,472 B
+```
+
+A generated-copy boundary test must show 22,505,472 B accepted and 22,505,473 B
+rejected before AVB packaging. The selected build applies the same generic
+69,632 B allowance through `get-hash-image-max-size`.
 
 ### 4.2 Conservative engineering ceiling
 
@@ -101,7 +122,7 @@ physical partition end:
 |---|---:|
 | Maximum allowed `original_image_size` | **32,505,856 B (31 MiB)** |
 | Maximum allowed compressed recovery ramdisk | **21,526,528 B** |
-| Final AVB-padded file | **33,554,432 B maximum** |
+| Final AVB-padded file | **exactly 33,554,432 B on success** |
 | Slack after padded vbmeta and footer at those limits | **1,040,384 B** |
 
 `BOARD_RECOVERYIMAGE_MAX_RAMDISK_SIZE := 21526528` is the early gate. A second
@@ -157,17 +178,26 @@ TWRP UI asset may be moved to `/resource` to satisfy the budget.
 
 ```text
 stat -c %s out/target/product/X663/boot.img
-python3 tools/aosp/mkbootimg/unpack_bootimg.py --boot_img out/target/product/X663/boot.img
+mkdir -p work/boot-image-validation
+python3 tools/aosp/mkbootimg/unpack_bootimg.py \
+  --boot_img out/target/product/X663/boot.img \
+  --out work/boot-image-validation
 python3 tools/aosp/avb/avbtool.py info_image --image out/target/product/X663/boot.img
 python3 tools/aosp/avb/avbtool.py verify_image --image out/target/product/X663/boot.img --key <selected-test-public-key>
 sha256sum out/target/product/X663/kernel out/target/product/X663/dtb.img
 ```
 
+The explicit `--out` prevents the unpacker's default `out/` directory from
+overwriting the existing generated stock comparison payloads. Boundary tests
+must also prove that 22,505,472 B passes the generic AVB gate and 22,505,473 B
+fails before packaging.
+
 Acceptance requires:
 
 1. Compressed recovery ramdisk ≤ 21,526,528 B.
 2. `original_image_size` ≤ 32,505,856 B.
-3. Final image ≤ 33,554,432 B.
+3. Final image is exactly 33,554,432 B when fixed-partition AVB packaging is
+   selected, and is never larger.
 4. Header v2, page 2048, stock addresses, board and command line.
 5. Kernel and DTB payload hashes equal the values above.
 6. `AVBf` is at `image_size − 64`; the descriptor and key choice are recorded.
