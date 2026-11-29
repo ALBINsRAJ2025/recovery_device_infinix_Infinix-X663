@@ -288,9 +288,11 @@ is to make the resource partition **data-only**:
 - accept the ramdisk growth.
 
 That costs the vendor `lib64` (2,894,168 B) + `bin` (945,472 B) + system `lib64`
-(1,129,944 B) ≈ 4.97 MB uncompressed, on top of a 22,575,829 B ramdisk budget
-inside a 32 MiB partition that already holds a 10.86 MB kernel and a 119 KB DTB.
-It fits, but it is the reason the two-namespace design is worth attempting first.
+(1,129,944 B) ≈ 4.97 MB uncompressed. It must be measured against the
+conservative **21,526,528 B compressed-ramdisk cap** and the 32,505,856 B
+`original_image_size` cap derived in `docs/BOOT_IMAGE_SIZE_BUDGET.md`; fit is not
+claimed until the built compression result is measured. This is the reason the
+two-namespace design is worth attempting first.
 
 ### 2.9 TWRP source findings (2026-11-28, VM `172.198.68.86` and GitHub)
 
