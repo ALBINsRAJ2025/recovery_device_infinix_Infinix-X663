@@ -108,10 +108,10 @@ The built image shall not exceed 33,554,432 bytes.
 
 | | |
 |---|---|
-| Acceptance | `stat -c %s` ≤ 33,554,432, and the build fails rather than truncates or pads past it |
-| Validation | build-time assertion |
+| Acceptance | compressed ramdisk ≤ 21,526,528 B; `original_image_size` ≤ 32,505,856 B; fixed-partition AVB output exactly 33,554,432 B on success; the build fails rather than truncating or padding past the limit |
+| Validation | early `BOARD_RECOVERYIMAGE_MAX_RAMDISK_SIZE` assertion, post-packaging `avbtool info_image` size check, and generated-copy generic-AVB boundary tests |
 | Status | UNVERIFIED |
-| Budget | 33,554,432 − 2,048 (header page) − 10,855,427 (kernel) − 119,464 (DTB) − 1,600 (vbmeta) − 64 (footer) = 22,575,829 B before alignment padding |
+| Budget | exact formula and 1 MiB safety-margin derivation in `docs/BOOT_IMAGE_SIZE_BUDGET.md`; the physical 22,566,912 B ceiling and generic-AVB 22,505,472 B boundary are not implementation targets |
 
 ### REQ-BOOT-07 — AVB decision recorded
 
@@ -551,7 +551,7 @@ before T-14 is attempted.
 | O-03 | Its `recovery.fstab` v2 syntax and `slotselect` handling | REQ-RAM-05 |
 | O-04 | Its policy's ability to host vendor HAL services | REQ-SEC-03, REQ-SEC-04 |
 | O-05 | Its ramdisk layout and whether `system/etc/ueventd.rc` is the right file | REQ-RAM-03 |
-| O-06 | Its actual ramdisk size against the 22,575,829 B budget | REQ-BOOT-06 |
+| O-06 | Its actual compressed ramdisk size against the 21,526,528 B cap and its `original_image_size` against 32,505,856 B | REQ-BOOT-06 |
 
 None of these can be answered from this repository, and none is answered by
 guessing in the device tree.
