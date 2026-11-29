@@ -199,7 +199,8 @@ header. What matters is that the emitted addresses equal the table above.
 |---|---|
 | Stock original image | 27,183,104 B |
 | Headroom | **6,371,328 B (6.08 MiB)** |
-| Ramdisk budget after kernel, DTB, header and vbmeta | **22,575,829 B before alignment padding** |
+| Conservative compressed-ramdisk cap after kernel, DTB, header, alignment and AVB packaging | **21,526,528 B** |
+| Conservative `original_image_size` cap with 1 MiB safety margin | **32,505,856 B**; exact derivation in `docs/BOOT_IMAGE_SIZE_BUDGET.md` |
 | Stock ramdisk, compressed | 16,201,880 B |
 
 The build must **fail** when the image exceeds 33,554,432 B. Truncating, padding
