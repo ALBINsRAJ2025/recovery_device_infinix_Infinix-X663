@@ -61,19 +61,21 @@ specification cannot drift apart:
 
 ### 3.1 Ramdisk budget arithmetic for the recovery-in-boot image
 
+The operative limits are:
+
 ```text
-boot_a partition size                    33,554,432 B
-minus header page (2048)                2,048 B
-minus kernel (10,855,427 B)           10,855,427 B
-minus DTB (119,464 B)                  119,464 B
-minus vbmeta (1,600 B)                 1,600 B
-minus AVB footer (64 B)                64 B
-                                        ----------------
-                                        max recovery ramdisk    22,575,829 B (before alignment padding)
+compressed recovery ramdisk <= 21,526,528 B
+original_image_size        <= 32,505,856 B
+final fixed-partition file  = 33,554,432 B on successful AVB packaging
 ```
 
-The stock recovery ramdisk is 16,201,880 B compressed; the TASK 14 design budget
-for the TWRP recovery ramdisk is ≤ 22,575,829 B.
+These limits reserve 1 MiB between `original_image_size` and the partition end.
+The exact component/AVB alignment formula is in
+`docs/BOOT_IMAGE_SIZE_BUDGET.md`. The physical zero-slack ramdisk ceiling of
+22,566,912 B and the generic `avbtool` acceptance boundary of 22,505,472 B are
+validation context, not implementation targets.
+
+The stock recovery ramdisk is 16,201,880 B compressed.
 
 ## 4. Host build requirements (expected)
 
