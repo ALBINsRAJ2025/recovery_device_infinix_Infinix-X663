@@ -1,0 +1,10 @@
+type mobicore_vendor_file, file_type;
+
+recovery_only(`
+  allow recovery mobicore_vendor_file:dir { getattr open read search };
+  allow recovery mobicore_vendor_file:file { getattr open read };
+  allow recovery mobicore_vendor_file:lnk_file { getattr read };
+  allow recovery vendor_file:dir { getattr open read search };
+  allow recovery vendor_file:file { getattr open read };
+  allow recovery vendor_file:lnk_file { getattr read };
+')
