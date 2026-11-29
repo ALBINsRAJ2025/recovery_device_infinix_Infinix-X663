@@ -58,6 +58,7 @@ EXPECTED_BOARD = {
     "RECOVERY_SDCARD_ON_DATA": "true",
     "TW_INCLUDE_FASTBOOTD": "true",
     "TW_NO_FLASH_CURRENT_TWRP": "true",
+    "TW_NO_FASTBOOT_BOOT": "true",
     "TW_INCLUDE_CRYPTO": "true",
     "TW_INCLUDE_CRYPTO_FBE": "true",
     "TARGET_USERIMAGES_USE_F2FS": "true",
