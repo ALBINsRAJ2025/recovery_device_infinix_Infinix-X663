@@ -124,7 +124,10 @@ Run after `mka bootimage`, without flashing:
 ```text
 stat -c %s out/target/product/X663/ramdisk-recovery.img
 stat -c %s out/target/product/X663/boot.img
-python3 tools/aosp/mkbootimg/unpack_bootimg.py --boot_img out/target/product/X663/boot.img
+mkdir -p work/boot-image-validation
+python3 tools/aosp/mkbootimg/unpack_bootimg.py \
+  --boot_img out/target/product/X663/boot.img \
+  --out work/boot-image-validation
 python3 tools/aosp/avb/avbtool.py info_image --image out/target/product/X663/boot.img
 python3 tools/aosp/avb/avbtool.py verify_image --image out/target/product/X663/boot.img --key <test-public-key>
 ```
@@ -133,7 +136,7 @@ python3 tools/aosp/avb/avbtool.py verify_image --image out/target/product/X663/b
 |---|---|
 | Compressed ramdisk | ≤ **21,526,528 B** |
 | `original_image_size` | ≤ **32,505,856 B** |
-| Final file | ≤ **33,554,432 B** and matches the selected AVB packaging rule |
+| Final file | exactly **33,554,432 B** on successful fixed-partition AVB packaging, never larger |
 | Header | v2, header_size 1660, page 2048, board `CY-X663-H6915` |
 | Addresses | kernel `0x40080000`, ramdisk `0x47c80000`, tags/DTB `0x4bc80000` |
 | Cmdline | exactly `bootopt=64S3,32N2,64N2 buildvariant=user`; no SELinux override |
@@ -141,15 +144,19 @@ python3 tools/aosp/avb/avbtool.py verify_image --image out/target/product/X663/b
 | Kernel / DTB | hashes in Gate V2 |
 | Ramdisk closure | every `/system/bin` `DT_NEEDED` resolves in the ramdisk; no `/resource` dependency |
 | Recovery config | fstab, ueventd rules, policy/contexts, init rc, UI resources and USB support present |
-| AVB | selected test-key verification passes; no OEM-key claim |
+| AVB | selected test-key verification passes; no OEM-key claim; fingerprint and OS-version properties occur exactly once, `BOOT_SECURITY_PATCH` supplies only the AVB-only `2019-06-06` property, and actual vbmeta size is recorded |
 | Footer | `AVBf` at final `image_size − 64` |
 
 Negative tests:
 
 1. Inject one byte beyond the ramdisk cap; the build/check must fail before AVB.
 2. Force `original_image_size` above 32,505,856; post-packaging check must fail.
-3. Inject a bad offset, cmdline or payload hash; field comparison must fail.
-4. Ensure no failure is "fixed" by truncation or component removal.
+3. Prove that 22,505,472 B passes the generic AVB acceptance gate and
+   22,505,473 B fails before packaging. Do not substitute the larger physical
+   zero-slack ceiling for this tool-acceptance boundary.
+4. Inject a bad offset, cmdline, duplicate AVB property or payload hash; the
+   corresponding comparison must fail.
+5. Ensure no failure is "fixed" by truncation or component removal.
 
 Current status: arithmetic **PASS**; built image **BLOCKED**.
 
@@ -271,23 +278,28 @@ Current status: **BLOCKED**.
 
 ## 13. Independent blueprint review
 
-`twrp-device-auditor` and `boot-image-specialist` were requested as read-only
-reviewers. No reviewer output was available when this documentation gate was
-evaluated. The primary agent therefore completed a separate evidence-based review
-and does **not** claim an independent countersignature. This limitation is
-carried forward from Task 14 R-19.
+`twrp-device-auditor` timed out without a report. `boot-image-specialist`
+completed an independent read-only audit: arithmetic **PASS**, documentation
+**PASS WITH CORRECTIONS**. The primary agent had already completed a separate
+evidence review; the completed specialist audit supplies an independent boot
+countersignature, not a full device-tree countersignature.
 
 | Finding | Evidence | Result |
 |---|---|---|
-| Boot layout and exact/conservative limits were recomputed independently | `header_fields.txt`, `offsets_and_signatures.txt`, `avb_info.txt`, `avbtool.py` lines 3477–3513 | PASS: exact ramdisk ceiling 22,566,912 B; engineering cap 21,526,528 B; earlier 22,575,829 B value overflows by 12,288 B |
+| Boot layout and exact/conservative limits were recomputed independently | `header_fields.txt`, `offsets_and_signatures.txt`, `avb_info.txt`, `avbtool.py` lines 3477–3513 | PASS: physical ramdisk ceiling 22,566,912 B; engineering cap 21,526,528 B; earlier 22,575,829 B value overflows by 12,288 B |
+| Physical ceiling was distinguished from tool acceptance | `avbtool.py` lines 2180–2181, 3380–3388 and 3422–3426; selected `get-hash-image-max-size` | CORRECTED: generic AVB acceptance is `original_image_size ≤ 33,484,800 B`, largest accepted ramdisk 22,505,472 B; the physical ceiling remains context only |
 | Selected build output name was initially wrong in Gate V4 | `android_build/core/Makefile` line 1940 | CORRECTED to `ramdisk-recovery.img`; the document no longer uses `recovery_ramdisk.img` |
-| Base/offset and command-line mechanics | stock `mkbootimg_args.txt`; `android_build/core/{Makefile,board_config.mk}`; `mkbootimg.py` | PASS: base zero plus explicit offsets; `twrp_X663-user` supplies `buildvariant=user`; eng/userdebug are not stock-identical |
+| Base/offset and command-line mechanics | stock `mkbootimg_args.txt`; `android_build/core/{Makefile,board_config.mk}`; `mkbootimg.py` | PASS: base zero is the canonical reconstruction emitted by `unpack_bootimg.py`, with the OEM base/offset split unknown; `twrp_X663-user` supplies `buildvariant=user` |
+| AVB properties could have been duplicated | `android_build/core/Makefile` lines 3614–3616 and 3649–3652 | CORRECTED: automatic fingerprint/OS version are not added again; `BOOT_SECURITY_PATCH=2019-06-06` supplies only the third property; actual values and vbmeta size must be inspected |
+| Older Task 14/15 specifications retained the unsafe value | corrected arithmetic and cross-document grep | CORRECTED separately in each affected document and replaced with the Task 16 limits |
+| Metadata bind mount had been lost | `firmware_extracted/01_boot/metadata` was empty; `/tmp/opencode/01_boot` survived | CORRECTED: bind mount restored and all four cited metadata files verified present |
+| Unpack command could overwrite generated stock payloads | `unpack_bootimg.py` defaults to `--out out` | CORRECTED: both documents use `--out work/boot-image-validation` |
 | DTB installation interface | `android_build/core/Makefile` lines 776–781; stock DTB layout | PASS: one `prebuilt/dtb/*.dtb` file preserves the 119,464 B payload and is dependency-tracked |
 | `recovery/root` staging | `android_build/core/Makefile` lines 2073–2080 and 2258–2263 | PASS: automatic copy confirmed; no redundant `PRODUCT_COPY_FILES` rule |
 | Manifest and symlink consistency | `resource_manifest.csv`, `selinux_xattrs.csv`, `symlinks.csv` | PASS: 101 rows, 10,421,052 B, four links, zero cross-check problems |
 | Document structure and repository scope | table-pipe check, `git diff --check`, file/status inspection | PASS: all five documents present, no implementation tree or image created |
-| Independent countersignature | no subagent report available | BLOCKED; build and all physical tests also remain BLOCKED |
+| Full device-tree independent review | `twrp-device-auditor` timeout | BLOCKED; build and all physical tests also remain BLOCKED |
 
-No implementation proceeds until the user's approval. If a reviewer later
-returns a finding, it must cite the affected section and be corrected in a
-separate commit before implementation.
+No implementation proceeds until the user's approval. Any later finding must
+cite the affected section and be corrected in a separate commit before
+implementation.
