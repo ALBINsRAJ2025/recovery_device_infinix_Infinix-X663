@@ -1,0 +1,121 @@
+#!/system/bin/sh
+
+status=/tmp/x663-resource.status
+manifest=/resource/manifest.json
+expected=/system/etc/x663-resource.expected
+
+log_message() {
+    if [ -w /dev/kmsg ]; then
+        echo "x663-resource: $1" > /dev/kmsg
+    fi
+}
+
+fail_check() {
+    echo "$1" > "$status"
+    log_message "$1: $2"
+    exit 0
+}
+
+entry_field() {
+    printf '%s\n' "$2" | sed -n 's/.*"'"$1"'": *"\([^"]*\)".*/\1/p'
+}
+
+entry_number() {
+    printf '%s\n' "$2" | sed -n 's/.*"'"$1"'": *\([0-9][0-9]*\).*/\1/p'
+}
+
+[ -b /dev/block/by-name/vendor_boot_a ] || fail_check missing-device /dev/block/by-name/vendor_boot_a
+grep -q ' /resource ext4 ' /proc/mounts || fail_check not-mounted /resource
+[ -f "$manifest" ] || fail_check manifest-missing "$manifest"
+[ -f "$expected" ] || fail_check expected-missing "$expected"
+
+actual_digest=$(sha256sum "$manifest" | awk '{print $1}')
+expected_digest=$(awk '{print $1}' "$expected")
+[ "$actual_digest" = "$expected_digest" ] || fail_check manifest-digest "$actual_digest"
+
+schema=$(entry_field schema_version '{"schema_version": "1"}')
+[ "$schema" = 1 ] || fail_check schema-version "$schema"
+
+profile=$(sed -n 's/.*"profile": *"\([^"]*\)".*/\1/p' "$manifest" | head -n 1)
+case "$profile" in
+    data-only)
+        linker_schema=none
+        ;;
+    vendor-elf)
+        linker_schema=x663-resource-v1
+        ;;
+    *)
+        fail_check profile "$profile"
+        ;;
+esac
+
+grep -Fq '"device_assert": ["Infinix-X663", "X663-GL"]' "$manifest" || fail_check device-assert device_assert
+[ "$(sed -n 's/.*"platform": *"\([^"]*\)".*/\1/p' "$manifest" | head -n 1)" = mt6768 ] || fail_check platform mt6768
+[ "$(entry_number android_sdk "$(grep '"android_sdk"' "$manifest")")" = 31 ] || fail_check android-sdk android_sdk
+[ "$(sed -n 's/.*"payload_abi": *"\([^"]*\)".*/\1/p' "$manifest" | head -n 1)" = arm64-v8a ] || fail_check payload-abi arm64-v8a
+[ "$(sed -n 's/.*"kernel_release": *"\([^"]*\)".*/\1/p' "$manifest" | head -n 1)" = 4.19.191-g20c2dd72f5fd-dirty ] || fail_check kernel-release kernel_release
+[ "$(sed -n 's/.*"source_boot_sha256": *"\([^"]*\)".*/\1/p' "$manifest" | head -n 1)" = a4d6e3b7393304c7886ff12c29db63bf76e6198827c8c9933876454d973dc150 ] || fail_check source-boot source_boot_sha256
+[ "$(sed -n 's/.*"linker_schema": *"\([^"]*\)".*/\1/p' "$manifest" | head -n 1)" = "$linker_schema" ] || fail_check linker-schema "$linker_schema"
+
+expected_count=$(entry_number payload_entry_count "$(grep '"payload_entry_count"' "$manifest")")
+expected_bytes=$(entry_number payload_bytes "$(grep '"payload_bytes"' "$manifest")")
+entries_file=/tmp/x663-resource.entries
+grep '^{"path":' "$manifest" > "$entries_file" || fail_check entries-empty entries
+
+count=0
+bytes=0
+while IFS= read -r entry; do
+    count=$((count + 1))
+    path=$(entry_field path "$entry")
+    type=$(entry_field type "$entry")
+    size=$(entry_number size "$entry")
+    digest=$(entry_field sha256 "$entry")
+    mode=$(entry_field mode "$entry")
+    uid=$(entry_number uid "$entry")
+    gid=$(entry_number gid "$entry")
+    label=$(entry_field selinux "$entry")
+    link_target=$(entry_field symlink_target "$entry")
+
+    case "$path" in
+        ''|*..*|/*)
+            fail_check entry-path "$path"
+            ;;
+    esac
+    [ -n "$size" ] || fail_check entry-size "$path"
+    [ -n "$mode" ] || fail_check entry-mode "$path"
+    [ -n "$uid" ] || fail_check entry-uid "$path"
+    [ -n "$gid" ] || fail_check entry-gid "$path"
+    [ -n "$label" ] || fail_check entry-label "$path"
+    bytes=$((bytes + size))
+
+    target="/resource/$path"
+    case "$type" in
+        file)
+            [ -f "$target" ] || fail_check file-missing "$path"
+            [ "$(stat -c %s "$target")" = "$size" ] || fail_check file-size "$path"
+            [ "$(sha256sum "$target" | awk '{print $1}')" = "$digest" ] || fail_check file-hash "$path"
+            ;;
+        symlink)
+            [ -L "$target" ] || fail_check symlink-type "$path"
+            [ "$(readlink "$target")" = "$link_target" ] || fail_check symlink-target "$path"
+            ;;
+        *)
+            fail_check entry-type "$path"
+            ;;
+    esac
+
+    stat_values=$(stat -c '%a %u %g' "$target")
+    set -- $stat_values
+    actual_mode=$(printf '%04d' "$1")
+    [ "$actual_mode" = "$mode" ] || fail_check mode "$path"
+    [ "$2" = "$uid" ] || fail_check uid "$path"
+    [ "$3" = "$gid" ] || fail_check gid "$path"
+    [ "$(ls -lZd "$target" | awk '{print $5}')" = "$label" ] || fail_check selinux "$path"
+done < "$entries_file"
+
+[ "$count" = "$expected_count" ] || fail_check payload-count "$count"
+[ "$bytes" = "$expected_bytes" ] || fail_check payload-bytes "$bytes"
+
+echo valid > "$status"
+log_message "valid profile=$profile entries=$count bytes=$bytes"
+exit 0
