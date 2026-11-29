@@ -1,0 +1,3 @@
+/dev/mobicore 0600 system system
+/dev/mobicore-user 0666 system system
+/dev/t-base-tui 0666 system system
