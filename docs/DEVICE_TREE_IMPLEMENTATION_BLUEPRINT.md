@@ -25,8 +25,10 @@
    `/dev/mobicore-user 0666 system system`, and
    `/dev/t-base-tui 0666 system system`, read directly from `vendor_a.img`.
 6. `BOARD_KERNEL_BASE` is not a substitute for explicit offsets. This blueprint
-   uses base zero and the stock offsets from
-   `firmware_extracted/01_boot/metadata/mkbootimg_args.txt`.
+   uses the canonical base-zero reconstruction emitted by `unpack_bootimg.py`
+   and the absolute stock offsets in
+   `firmware_extracted/01_boot/metadata/mkbootimg_args.txt`; the OEM's original
+   base/offset decomposition is unknown.
 
 ## 2. Naming and product identity
 
@@ -173,7 +175,7 @@ output are listed. No commented-out alternative is allowed.
 | `BOARD_INCLUDE_DTB_IN_BOOTIMG` | `true` | stock header has a DTB field |
 | `BOARD_PREBUILT_DTBIMAGE_DIR` | `$(DEVICE_PATH)/prebuilt/dtb` | selected build concatenates `*.dtb`; one file preserves bytes |
 | `BOARD_KERNEL_CMDLINE` | `bootopt=64S3,32N2,64N2` | stock cmdline minus the build-added variant |
-| `BOARD_KERNEL_BASE` | `0x00000000` | stock `mkbootimg_args.txt` |
+| `BOARD_KERNEL_BASE` | `0x00000000` | canonical base-zero reconstruction emitted by `unpack_bootimg.py`; the OEM's original base/offset decomposition is unknown |
 | `BOARD_KERNEL_PAGESIZE` | `2048` | stock header |
 | `BOARD_BOOT_HEADER_VERSION` | `2` | consumed by `android_bootable_recovery/Android.mk` |
 | `BOARD_BOOTIMAGE_PARTITION_SIZE` | `33554432` | GPT/fastboot exact capacity |
@@ -235,12 +237,26 @@ orange; this does not create an OEM-trusted chain.
 | `BOARD_AVB_BOOT_ALGORITHM` | `SHA256_RSA2048` | stock `avb_info.txt` |
 | `BOARD_AVB_BOOT_ROLLBACK_INDEX` | `0` | stock `avb_info.txt` |
 | `BOARD_AVB_BOOT_ROLLBACK_INDEX_LOCATION` | `0` | stock `avb_info.txt` |
+| `BOOT_SECURITY_PATCH` | `2019-06-06` | stock `avb_info.txt` AVB property only; distinct from `PLATFORM_SECURITY_PATCH=2023-09-05` |
 
-`BOARD_AVB_BOOT_ADD_HASH_FOOTER_ARGS` may preserve the three recorded stock
-properties verbatim: boot fingerprint `…/230916V454:user/release-keys`, OS version
-`12`, and AVB property security patch `2019-06-06`. The last value is distinct
-from the header/live patch `2023-09-05`; it is preserved as evidence, not
-"corrected" by assumption. No vbmeta_system/vendor generation is requested.
+The selected build automatically appends
+`com.android.build.boot.fingerprint:$(BUILD_FINGERPRINT_FROM_FILE)` and
+`com.android.build.boot.os_version:$(PLATFORM_VERSION_LAST_STABLE)` to
+`BOARD_AVB_BOOT_ADD_HASH_FOOTER_ARGS`
+(`android_build/core/Makefile` lines 3614–3616). Do not add either property
+again. `BOOT_SECURITY_PATCH` adds the third property at lines 3649–3652.
+
+The generated fingerprint must describe the new TWRP build accurately; it is not
+assumed to equal the stock `230916V454` fingerprint. The AVB-only security patch
+`2019-06-06` is preserved as stock evidence and is not "corrected" to the header
+or live `2023-09-05` value. No vbmeta_system/vendor generation is requested.
+
+Inspect the effective footer arguments and require every intended property key
+exactly once in `avbtool info_image`, with its expected value and the actual
+vbmeta blob size recorded. If exactly the three stock properties are mandatory,
+that requires a separately reviewed custom `avbtool` invocation rather than
+duplicating properties through BoardConfig. The post-packaging size gate remains
+mandatory because property changes can change the vbmeta size.
 
 `avbtool verify_image` validates the new descriptor against the selected test
 public key only. It is never reported as verification against the OEM key.
