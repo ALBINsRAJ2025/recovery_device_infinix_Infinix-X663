@@ -134,6 +134,13 @@ Do not record a fix as successful when the failure path was not exercised.
 - Physical-device testing requires explicit user involvement and a known recovery path.
 - Never flash partitions automatically. Never trigger a flash, reboot, or destructive operation without explicit approval.
 
+## Operational Timeout Policy
+
+- Every terminal command executed by OpenCode must specify a timeout of at least **3,600,000 ms** (60 minutes).
+- Remote SSH/SCP commands must use `ConnectTimeout=300`, keepalive options, and a remote guard of `timeout 3000` when appropriate. Latency spikes must not abort work.
+- Long builds, source syncs and VM operations may run as background jobs, but do not poll them. Resume on notification and validate results once.
+- If a subagent review fails due to infrastructure or network limits, do not silently retry indefinitely. Record the exact failure in the task document and perform a direct static review with a mandatory follow-up countersignature gate.
+
 ## Subagents
 
 - Use `firmware-forensics` and `boot-image-specialist` for bounded investigation.
