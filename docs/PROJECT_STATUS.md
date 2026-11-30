@@ -2,9 +2,8 @@
 
 **Device:** Infinix X663 (project `x663_h6915`, platform `mt6768`, SoC reported as
 MT6769H), Android 12 / SDK 31, virtual A/B, slot A active
-**Task:** TASK 13 — consolidated project status and the implementation
-specification handed to the TWRP 12.1 stage
-**Date:** 2026-11-28
+**Task:** TASK 17 — device-tree implementation and static review
+**Date:** 2026-11-30
 **Status vocabulary:** VERIFIED, INFERRED, UNKNOWN, FAILED, BLOCKED, NOT APPLICABLE
 
 This is the closing document of the stock-firmware investigation. It states what
@@ -35,9 +34,9 @@ Nothing was flashed, written, mounted or booted to produce this document.
 | Resource dependency closure | **COMPLETE** — 101 entries, 0 unresolved references |
 | Kernel and hardware capability | **COMPLETE** — 1,603 `=y` symbols enumerated |
 | Platform firmware | **COMPLETE except `gz`** — encrypted payload BLOCKED |
-| Device tree | **NOT STARTED** — this document is the specification for it |
-| EXT4 resource image | **NOT STARTED** — design agreed, image not built |
-| TWRP build | **NOT STARTED** |
+| Device tree | **IMPLEMENTED** — 13 files, static validation PASS; no boot image built |
+| EXT4 resource image | **BASELINE BUILD VERIFIED** — two reproducible data-only images verified in temporary VM directories; not flashed |
+| TWRP build | **NOT STARTED** — product discovery PASS; no `mka bootimage` run |
 | Hardware verification | **BLOCKED** — requires authorised physical testing |
 
 Read this row honestly: the investigation is finished, the product is not. There
@@ -588,12 +587,12 @@ rewrite it.
 | 03 Live evidence | 46 captures cross-checked | **PASS** with 4 empty files recorded |
 | 04 Boot and partition architecture | header, capacity, `vendor_boot`, AVB | **PASS** |
 | 05 Kernel and hardware | 1,603 `=y` symbols, 19 modules | **PASS** |
-| 06 TWRP 12.1 upstream research | branch, interfaces, fstab form | **NOT STARTED** |
-| 07 Device-tree implementation | the file set in §3.2 | **NOT STARTED** |
-| 08 EXT4 resource filesystem | the image in §3.7 | **NOT STARTED** |
+| 06 TWRP 12.1 upstream research | branch, interfaces, fstab form | **PASS** |
+| 07 Device-tree implementation | the file set in §3.2 | **PASS** — static validation and synced-source product discovery pass |
+| 08 EXT4 resource filesystem | the image in §3.7 | **PASS** — reproducible baseline built and verified in temporary VM directories; not flashed |
 | 09 GitHub Actions | the workflow in §3.10 | **NOT STARTED** |
-| 10 Static validation | header, size, fstab paths, exclusions | **NOT STARTED** |
-| 11 Build and image validation | build succeeds, image ≤ 32 MiB | **NOT STARTED** |
+| 10 Static validation | header, size, fstab paths, exclusions | **PASS** |
+| 11 Build and image validation | build succeeds, image ≤ 32 MiB | **BLOCKED** — focused `mka bootimage` not run |
 | 12 Physical device testing | boot, display, touch, adb, mount, flash | **BLOCKED** — needs authorisation |
 | 13 Stability and maintenance | repeat build, regression | **NOT STARTED** |
 
@@ -613,14 +612,15 @@ Static validation for stage 10 must at minimum assert:
 
 | # | Item | Owner stage | Blocking |
 |---:|---|---|---|
-| 1 | Confirm the current `vendor_boot_a` contents | 08 (read-only dump first) | writing the resource image |
-| 2 | Decide the AVB option and record it | 07 | image signing |
-| 3 | Choose `TARGET_CPU_VARIANT`, `TARGET_RECOVERY_PIXEL_FORMAT`, image label, block size | 07/08 | build |
+| 1 | Confirm the current live `vendor_boot_a` contents with a fresh read-only dump before any write | 08 | writing the resource image |
+| 2 | AVB option is decided: public AOSP RSA2048 test key, `BOOT_SECURITY_PATCH=2019-06-06`; no OEM trust claimed | 07/11 | image signing validation |
+| 3 | Board/display/label values are decided: `generic`, `RGBX_8888`, 1080×2400, density 480, label `X663RES`, block size 4096 | 07/08 | implementation |
 | 4 | Audit the 417 TWRP-provided library edges against the first built ramdisk | 11 | runtime library closure |
-| 5 | Prove loop-mount or tmpfs staging in recovery | 12 | resource mount |
+| 5 | Prove direct read-only resource mount and degradation on hardware | 12 | resource mounted use |
 | 6 | Prove the `ueventd` `/dev/mobicore` path reaches the TEE | 12 | `/data` decryption |
 | 7 | Confirm LK does not decode `vendor_boot` before boot | 12 | resource partition safety |
-| 8 | Measure the built ramdisk and confirm it fits 32 MiB | 11 | everything |
+| 8 | Measure the built ramdisk and confirm 21,526,528 B / 32,505,856 B gates | 11 | boot image ready claim |
+| 9 | Obtain an independent device-tree reviewer report | 17 | final countersignature |
 
 ---
 
@@ -641,32 +641,42 @@ Static validation for stage 10 must at minimum assert:
 ## 7. Non-actions
 
 ```text
-No device tree created.        No boot.img built or repacked.
-No EXT4 image created.         No partition written or formatted.
-No vbmeta patched or signed.   No key generated or used.
-No GitHub Actions workflow run. No stock file modified.
-No partition mounted.          No device booted.
+Device tree created and statically validated.
+Baseline EXT4 resource images created in temporary VM directories and verified.
+No boot.img built or repacked.   No partition written or formatted.
+No partition mounted on hardware. No vbmeta patched or signed.
+No key generated or used.         No GitHub Actions workflow run.
+No stock file modified.           No device booted or rebooted.
 ```
 
 `stock_firmware/` and `x663_stock_dump/` remain byte-identical to their recorded
-hashes. `git status` at the end of this stage shows only the six new documents
-under `docs/`.
+hashes. The baseline EXT4 images are untracked working artifacts and are not
+committed.
 
 ---
 
 ## 8. Handover
 
-The next stage may begin implementation. It must:
+The device-tree implementation stage is complete. The next stage is the focused
+build and image validation stage on the VM. It must:
 
-1. Read this document and `docs/EVIDENCE_LEDGER.md` before writing any file.
-2. Create the device tree from §3.2 with the values in §3.3.
-3. Build the EXT4 image from the manifest, applying labels and ownership at image
-   time.
-4. Enforce the size gate as a failure, not a warning.
-5. Run static validation before any build.
-6. Never flash, never reboot, never write a partition without explicit approval.
-7. Treat every runtime claim in this repository as unverified until stage 12
+1. Read this document, `docs/EVIDENCE_LEDGER.md` and
+   `docs/DEVICE_TREE_IMPLEMENTATION_REPORT.md` before changing any file.
+2. Use the existing synced TWRP source at `/home/albinsraj/twrp-12.1`, whose
+   manifest resolves to `075393cd75164121760fd7adaa048156c6a8d9f0`.
+3. Run `lunch twrp_X663-user` and the static validator before any build.
+4. Build only `mka bootimage`. Do not build a full GitHub build in this stage.
+5. Enforce the 21,526,528 B compressed-ramdisk cap, 32,505,856 B
+   `original_image_size` cap and 33,554,432 B final-image cap as failures.
+6. Verify the emitted HeaderVersion 2 address/field set, cmdline
+   `bootopt=64S3,32N2,64N2 buildvariant=user`, and stock kernel/DTB hashes before
+   claiming a boot image.
+7. Keep the resource profile data-only until linker, SELinux, ABI and service
+   tests prove the conditional `vendor-elf` model.
+8. Never flash, never reboot, never write a partition, and never run a destructive
+   operation without explicit approval and a demonstrated restore path.
+9. Treat every runtime claim in this repository as unverified until stage 12
    passes on hardware.
 
-The investigation is complete. The product is not yet built, and nothing here has
-run on the device.
+The stock investigation is complete and the device tree is implemented, but the
+recovery image is not built and nothing has run on the device.
